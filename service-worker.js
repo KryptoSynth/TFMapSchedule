@@ -1,0 +1,66 @@
+"use strict";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  const scopeUrl = new URL(self.registration.scope);
+  let targetUrl;
+
+  try {
+    targetUrl = new URL(
+      event.notification.data?.url || scopeUrl.href,
+    );
+  } catch {
+    targetUrl = scopeUrl;
+  }
+
+  if (
+    targetUrl.origin !== scopeUrl.origin ||
+    !targetUrl.pathname.startsWith(scopeUrl.pathname)
+  ) {
+    targetUrl = scopeUrl;
+  }
+
+  event.notification.close();
+
+  event.waitUntil((async () => {
+    const windowClients = await self.clients.matchAll({
+      type: "window",
+      includeUncontrolled: true,
+    });
+
+    for (const client of windowClients) {
+      let clientUrl;
+
+      try {
+        clientUrl = new URL(client.url);
+      } catch {
+        continue;
+      }
+
+      if (
+        clientUrl.origin !== scopeUrl.origin ||
+        !clientUrl.pathname.startsWith(scopeUrl.pathname)
+      ) {
+        continue;
+      }
+
+      try {
+        const navigatedClient = await client.navigate(targetUrl.href);
+        await (navigatedClient || client).focus();
+      } catch {
+        await client.focus();
+      }
+
+      return;
+    }
+
+    await self.clients.openWindow(targetUrl.href);
+  })());
+});

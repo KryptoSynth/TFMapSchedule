@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#10141b">
+    <meta name="description" content="Browse THE FINALS map schedules for Point Break, Cashout, Power Shift, and Team Deathmatch.">
+    <title>THE FINALS Map Schedule</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link href="https://fonts.googleapis.com/css2?family=Saira:ital,wdth,wght@0,50..125,100..900;1,50..125,100..900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="data.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="THE FINALS Map Schedule home">
+        <span>THE FINALS Map Schedule</span>
+      </a>
+      <nav class="mode-nav" aria-label="Game modes" data-mode-nav></nav>
+    </header>
+
+    <main id="top" class="page-shell">
+      <div data-mode-panels></div>
+
+      <details class="settings-panel credits-panel">
+        <summary>Credits &amp; licenses</summary>
+        <p class="settings-copy">Map images are encoded in JPEG XL format with progressive encoding using <a href="https://github.com/libjxl/libjxl">cjxl</a>, licensed under the <a href="https://github.com/libjxl/libjxl/blob/main/LICENSE">3-Clause BSD License</a> and in WebP format using <a href="https://imagemagick.org/">ImageMagick</a>, licensed under the <a href="https://imagemagick.org/license">ImageMagick License</a>. All images are property of Embark Studios AB.</p>
+        <p class="settings-copy">Timers are synchronized with the <a href="https://utctime.app/api">UTCTime public UTC API</a>.</p>
+        <p class="settings-copy">Typeface: <a href="https://github.com/Omnibus-Type/Saira">Saira by the Saira Project Authors / Omnibus-Type</a>, licensed under the <a href="https://github.com/google/fonts/blob/main/ofl/saira/OFL.txt">SIL Open Font License 1.1</a>. Served by Google Fonts.</p>
+        <p class="settings-copy">Original site reference: <a href="https://github.com/azeezfedille/PBmap" rel="noreferrer">PBmap</a> by <a href="https://github.com/azeezfedille" rel="noreferrer">@azeezfedille</a>.</p>
+      </details>
+
+      <footer class="page-footer">
+        <span data-last-updated></span>
+        <span data-clock-status>Clock: synchronizing…</span>
+      </footer>
+    </main>
+  </body>
+</html>
