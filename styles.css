@@ -64,7 +64,7 @@ button {
   top: 0;
   z-index: 100;
   min-height: 64px;
-  padding: 0 max(24px, calc((100vw - 1040px) / 2));
+  padding: 0 max(24px, calc((100vw - 1600px) / 2));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -117,7 +117,7 @@ button {
 }
 
 .page-shell {
-  width: min(100% - 40px, 1280px);
+  width: min(100% - 40px, 1600px);
   margin: 0 auto;
   padding: 14px 0 28px;
 }
@@ -158,7 +158,7 @@ h1 {
 .rotation-art {
   --map-color: #55b7ff;
   position: relative;
-  min-height: 220px;
+  min-height: 400px;
   padding: 26px 30px 10px 10px;
   display: flex;
   flex-direction: column;
@@ -308,7 +308,7 @@ progress::-moz-progress-bar {
 .map-card {
   --map-color: #55b7ff;
   position: relative;
-  min-height: 72px;
+  min-height: 96px;
   padding: 5px 10px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -332,6 +332,7 @@ progress::-moz-progress-bar {
 }
 
 .map-card.is-current {
+  padding: 1px 6px 1px 10px;
   border: 5px solid var(--map-color);
   border-radius: 12px;
   background: color-mix(in srgb, var(--map-color) 12%, var(--panel-raised));
@@ -599,6 +600,13 @@ progress::-moz-progress-bar {
     padding: 22px 22px 22px 14px;
   }
 
+  .rotation-art::after {
+    background: radial-gradient(ellipse 140% 90% at 0% 100%,
+      rgb(12 17 23 / 95%) 0%,
+      rgb(12 17 23 / 62%) 54%,
+      transparent 100%);
+  }
+
   .rotation-copy {
     transform: translateY(18px);
   }
@@ -609,6 +617,10 @@ progress::-moz-progress-bar {
 
   .map-card {
     padding: 5px 8px;
+  }
+
+  .map-card.is-current {
+    padding: 1px 4px 1px 8px;
   }
 
   .map-card-copy {
