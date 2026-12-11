@@ -49,14 +49,8 @@ body {
   font-size: 18px;
 }
 
-button,
-input,
-select {
+button {
   font: inherit;
-}
-
-button,
-select {
   cursor: pointer;
 }
 
@@ -495,27 +489,6 @@ progress::-moz-progress-bar {
   display: none;
 }
 
-.button {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #242d38;
-  color: var(--text);
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.button-quiet {
-  color: var(--muted);
-}
-
-.button-primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #171b12;
-}
-
 .settings-panel {
   margin-top: 10px;
   border: 1px solid var(--line);
@@ -550,68 +523,6 @@ progress::-moz-progress-bar {
   color: var(--accent);
 }
 
-.settings-form {
-  padding: 12px 14px 14px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: end;
-  gap: 10px;
-}
-
-.settings-field {
-  display: grid;
-  gap: 7px;
-}
-
-.settings-form label {
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.settings-form select,
-.settings-form input {
-  width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #111720;
-  color: var(--text);
-}
-
-.settings-form input[aria-invalid="true"] {
-  border-color: #ff6b6b;
-}
-
-.input-with-unit {
-  position: relative;
-}
-
-.input-with-unit input {
-  padding-right: 42px;
-}
-
-.input-with-unit>span {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  color: var(--muted-soft);
-  font-size: 16px;
-  transform: translateY(-50%);
-}
-
-.settings-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.settings-actions .button-primary {
-  margin-left: auto;
-}
-
 .page-footer {
   margin-top: 16px;
   padding-top: 10px;
@@ -634,15 +545,6 @@ progress::-moz-progress-bar {
     background: #303a47;
     color: var(--text);
   }
-
-  .button-quiet:hover {
-    border-color: #657181;
-    background: #303a47;
-  }
-
-  .button-primary:hover {
-    background: #f3ffa3;
-  }
 }
 
 .mode-link:active {
@@ -654,15 +556,6 @@ progress::-moz-progress-bar {
   border-color: #657181;
   background: #303a47;
   color: var(--text);
-}
-
-.button-quiet:active {
-  border-color: #657181;
-  background: #303a47;
-}
-
-.button-primary:active {
-  background: #f3ffa3;
 }
 
 @media (max-width: 620px) {
@@ -732,18 +625,6 @@ progress::-moz-progress-bar {
     min-height: 38px;
   }
 
-  .settings-form {
-    grid-template-columns: 1fr;
-  }
-
-  .settings-actions {
-    grid-column: 1;
-  }
-
-  .settings-actions .button {
-    flex: 1;
-  }
-
   .page-footer {
     flex-direction: column;
   }
@@ -756,9 +637,5 @@ progress::-moz-progress-bar {
 
   .hero-image.can-transition {
     transition: opacity 500ms ease;
-  }
-
-  .button {
-    transition: background-color 120ms ease, border-color 120ms ease;
   }
 }

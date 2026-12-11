@@ -2,8 +2,6 @@ const MAPS_BY_ID = new Map(SCHEDULE_DATA.maps.map((map) => [map.id, map]));
 const LAST_UPDATED = SCHEDULE_DATA.lastUpdated;
 const GAME_VERSION = SCHEDULE_DATA.gameVersion;
 const STORAGE_KEY = "the-finals-map-rotation:v1";
-const MIN_DURATION_MS = 60_000;
-const MAX_DURATION_MS = 180 * 60_000;
 const TIME_API_URL = "https://utctime.app/api/now";
 const CLOCK_SYNC_INTERVAL_MS = 60 * 60_000;
 const CLOCK_SYNC_SAMPLE_COUNT = 3;
@@ -219,49 +217,6 @@ function writeStorage(key, value) {
   }
 }
 
-function makeDefaultRotation(mode) {
-  return {
-    anchorMs: mode.defaultAnchorMs,
-    startingMapIndex: mode.defaultMapIndex,
-    durationMs: mode.defaultDurationMs,
-  };
-}
-
-function parseRotation(rotation, mode) {
-  const durationMs = Number(rotation?.durationMs);
-  const anchorMs = Number(rotation?.anchorMs);
-  const startingMapIndex = Number(rotation?.startingMapIndex);
-
-  if (
-    !Number.isFinite(anchorMs) ||
-    !Number.isFinite(durationMs) || durationMs < MIN_DURATION_MS || durationMs > MAX_DURATION_MS ||
-    !Number.isInteger(startingMapIndex) || startingMapIndex < 0 || startingMapIndex >= mode.maps.length
-  ) {
-    return null;
-  }
-
-  return { anchorMs, startingMapIndex, durationMs };
-}
-
-function readModeRotation(mode) {
-  const saved = readStorage(`${STORAGE_KEY}:${mode.id}`);
-  if (saved?.version === 1) {
-    const parsed = parseRotation(saved.rotation, mode);
-    if (parsed) return parsed;
-  }
-
-  return makeDefaultRotation(mode);
-}
-
-function saveModeRotation(runtime) {
-  const saved = writeStorage(`${STORAGE_KEY}:${runtime.mode.id}`, {
-    version: 1,
-    rotation: runtime.rotation,
-  });
-  if (!saved) setStatus(runtime, "This browser could not save rotation settings.");
-  return saved;
-}
-
 function readModeNotifications(mode) {
   const saved = readStorage(`${STORAGE_KEY}:notifications:${mode.id}`);
   if (saved?.version !== 1 || !Array.isArray(saved.mapIds)) return new Set();
@@ -420,19 +375,19 @@ function positiveModulo(value, length) {
 }
 
 function getRotation(runtime, now = getCurrentTime()) {
-  const { anchorMs, startingMapIndex, durationMs } = runtime.rotation;
-  const elapsedMs = now - anchorMs;
-  const slot = Math.floor(elapsedMs / durationMs);
-  const elapsedInSlotMs = positiveModulo(elapsedMs, durationMs);
-  const remainingMs = durationMs - elapsedInSlotMs;
-  const currentIndex = positiveModulo(startingMapIndex + slot, runtime.mode.maps.length);
+  const { defaultAnchorMs, defaultMapIndex, defaultDurationMs } = runtime.mode;
+  const elapsedMs = now - defaultAnchorMs;
+  const slot = Math.floor(elapsedMs / defaultDurationMs);
+  const elapsedInSlotMs = positiveModulo(elapsedMs, defaultDurationMs);
+  const remainingMs = defaultDurationMs - elapsedInSlotMs;
+  const currentIndex = positiveModulo(defaultMapIndex + slot, runtime.mode.maps.length);
 
   return {
     currentIndex,
     slot,
     remainingMs,
-    durationMs,
-    progress: (elapsedInSlotMs / durationMs) * 100,
+    durationMs: defaultDurationMs,
+    progress: (elapsedInSlotMs / defaultDurationMs) * 100,
   };
 }
 
@@ -537,16 +492,6 @@ function buildMapList(runtime) {
   runtime.elements.mapList.replaceChildren(fragment);
 }
 
-function buildMapSelect(runtime) {
-  const options = runtime.mode.maps.map((map) => {
-    const option = document.createElement("option");
-    option.value = map.id;
-    option.textContent = map.name;
-    return option;
-  });
-  runtime.elements.settingsMap.replaceChildren(...options);
-}
-
 function updateHeroArtwork(runtime, currentMap) {
   const { currentImage, nextImage } = runtime.elements;
 
@@ -633,33 +578,6 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
   }
 }
 
-function clearValidationState(runtime) {
-  runtime.elements.settingsDuration.removeAttribute("aria-invalid");
-  runtime.elements.settingsElapsed.removeAttribute("aria-invalid");
-}
-
-function syncSettingsFromRotation(runtime, now = getCurrentTime()) {
-  const rotation = getRotation(runtime, now);
-  const elapsedMs = rotation.durationMs - rotation.remainingMs;
-  const durationMinutes = Number((rotation.durationMs / 60_000).toFixed(1));
-  const rawElapsed = Math.floor((elapsedMs / 60_000) * 10) / 10;
-  const maxValidElapsed = Math.max(0, Number((durationMinutes - 0.1).toFixed(1)));
-
-  runtime.elements.settingsMap.value = runtime.mode.maps[rotation.currentIndex].id;
-  runtime.elements.settingsDuration.value = String(durationMinutes);
-  runtime.elements.settingsElapsed.value = String(Math.min(rawElapsed, maxValidElapsed));
-  clearValidationState(runtime);
-}
-
-function applyRotationUpdate(runtime, rotation, message) {
-  runtime.rotation = rotation;
-  runtime.lastNotificationSlot = getRotation(runtime).slot;
-  const saved = saveModeRotation(runtime);
-  renderModeRotation(runtime);
-  syncSettingsFromRotation(runtime);
-  if (saved) setStatus(runtime, message);
-}
-
 function bindMapListEvents(runtime) {
   runtime.elements.mapList.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
@@ -671,59 +589,6 @@ function bindMapListEvents(runtime) {
     if (button.dataset.action === "toggle-notification") {
       void toggleMapNotification(runtime, map, button);
     }
-  });
-}
-
-function bindSettingsEvents(runtime) {
-  const { settingsDetails, settingsForm, settingsDuration, settingsElapsed, resetRotation } = runtime.elements;
-
-  for (const input of [settingsDuration, settingsElapsed]) {
-    input.addEventListener("input", () => input.removeAttribute("aria-invalid"));
-  }
-
-  settingsDetails.addEventListener("toggle", () => {
-    if (settingsDetails.open) syncSettingsFromRotation(runtime);
-  });
-
-  resetRotation.addEventListener("click", () => {
-    applyRotationUpdate(
-      runtime,
-      makeDefaultRotation(runtime.mode),
-      "Rotation timings reset to defaults."
-    );
-  });
-
-  settingsForm.addEventListener("submit", (event) => {
-    event.preventDefault();
-    clearValidationState(runtime);
-
-    const selectedMap = runtime.byId.get(runtime.elements.settingsMap.value);
-    const durationMinutes = Number(settingsDuration.value);
-    const elapsedMinutes = Number(settingsElapsed.value);
-
-    if (!selectedMap || !Number.isFinite(durationMinutes) || durationMinutes < 1 || durationMinutes > 180) {
-      settingsDuration.setAttribute("aria-invalid", "true");
-      settingsDuration.focus();
-      setStatus(runtime, "Choose a map and a rotation length from 1 to 180 minutes.");
-      return;
-    }
-
-    if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 0 || elapsedMinutes >= durationMinutes) {
-      settingsElapsed.setAttribute("aria-invalid", "true");
-      settingsElapsed.focus();
-      setStatus(runtime, "Elapsed time must be zero or more and less than the rotation length.");
-      return;
-    }
-
-    applyRotationUpdate(
-      runtime,
-      {
-      anchorMs: getCurrentTime() - elapsedMinutes * 60_000,
-        startingMapIndex: selectedMap.index,
-        durationMs: durationMinutes * 60_000,
-      },
-      "Rotation timing updated.",
-    );
   });
 }
 
@@ -740,35 +605,6 @@ function createHeroPicture(fetchPriority) {
   if (fetchPriority === "high") image.loading = "eager";
   picture.append(source, image);
   return picture;
-}
-
-function createSettingsField(id, labelText, control) {
-  const field = document.createElement("div");
-  field.className = "settings-field";
-  const label = document.createElement("label");
-  label.htmlFor = id;
-  label.textContent = labelText;
-  field.append(label, control);
-  return field;
-}
-
-function createNumberField(id, labelText, name, min, max) {
-  const input = document.createElement("input");
-  input.id = id;
-  input.name = name;
-  input.type = "number";
-  input.min = String(min);
-  if (max !== undefined) input.max = String(max);
-  input.step = "0.1";
-  input.required = true;
-
-  const unit = document.createElement("span");
-  unit.textContent = "min";
-
-  const wrapper = document.createElement("span");
-  wrapper.className = "input-with-unit";
-  wrapper.append(input, unit);
-  return createSettingsField(id, labelText, wrapper);
 }
 
 function createModePanelElement(mode, isFirst) {
@@ -845,46 +681,7 @@ function createModePanelElement(mode, isFirst) {
 
   mapSection.append(mapList, status);
 
-  const settingsDetails = document.createElement("details");
-  settingsDetails.className = "settings-panel";
-  settingsDetails.dataset.settingsPanel = "";
-  const summary = document.createElement("summary");
-  summary.textContent = "Rotation Timings (local)";
-  const settingsCopy = document.createElement("p");
-  settingsCopy.className = "settings-copy";
-  settingsCopy.textContent = "Use these controls to manually adjust the anchor and duration to sync with the game.";
-
-  const form = document.createElement("form");
-  form.className = "settings-form";
-  form.dataset.settings = mode.id;
-  form.setAttribute("aria-label", `${mode.name} rotation timings`);
-
-  const mapSelect = document.createElement("select");
-  mapSelect.id = `${mode.panelId}-settings-map`;
-  mapSelect.name = "map";
-
-  const formActions = document.createElement("div");
-  formActions.className = "settings-actions";
-  const resetRotation = document.createElement("button");
-  resetRotation.className = "button button-quiet";
-  resetRotation.dataset.resetRotation = "";
-  resetRotation.type = "button";
-  resetRotation.textContent = "Reset timings";
-  const submitButton = document.createElement("button");
-  submitButton.className = "button button-primary";
-  submitButton.type = "submit";
-  submitButton.textContent = "Update timings";
-  formActions.append(resetRotation, submitButton);
-
-  form.append(
-    createSettingsField(mapSelect.id, "Current map", mapSelect),
-    createNumberField(`${mode.panelId}-settings-duration`, "Rotation length", "duration", 1, 180),
-    createNumberField(`${mode.panelId}-settings-elapsed`, "Time elapsed on this map", "elapsed", 0),
-  );
-  form.append(formActions);
-
-  settingsDetails.append(summary, settingsCopy, form);
-  panel.append(rotationPanel, mapSection, settingsDetails);
+  panel.append(rotationPanel, mapSection);
   return panel;
 }
 
@@ -923,12 +720,6 @@ function createModeRuntime(mode) {
     progress: panel.querySelector("[data-progress]"),
     mapList: panel.querySelector("[data-mode-map-list]"),
     status: panel.querySelector("[data-status]"),
-    settingsDetails: panel.querySelector("[data-settings-panel]"),
-    settingsForm: panel.querySelector("[data-settings]"),
-    settingsMap: panel.querySelector('select[name="map"]'),
-    settingsDuration: panel.querySelector('input[name="duration"]'),
-    settingsElapsed: panel.querySelector('input[name="elapsed"]'),
-    resetRotation: panel.querySelector("[data-reset-rotation]"),
   };
 
   for (const image of heroImages) {
@@ -938,7 +729,6 @@ function createModeRuntime(mode) {
   const runtime = {
     mode,
     byId: new Map(mode.maps.map((map, index) => [map.id, { ...map, index }])),
-    rotation: readModeRotation(mode),
     notificationMapIds: readModeNotifications(mode),
     mapEntries: [],
     mapElements: new Map(),
@@ -952,9 +742,7 @@ function createModeRuntime(mode) {
   runtime.lastNotificationSlot = getRotation(runtime).slot;
 
   buildMapList(runtime);
-  buildMapSelect(runtime);
   bindMapListEvents(runtime);
-  bindSettingsEvents(runtime);
 
   return runtime;
 }
