@@ -1,6 +1,6 @@
 # The Finals Map Rotation Tracker
 
-A client-side map rotation tracker and session counter for THE FINALS with browser notifications support. The site must remain open (or in a background tab without throttling) for rotation changes to be detected.
+A client-side map rotation tracker for THE FINALS with browser notifications support. The site must remain open (or in a background tab without throttling) for rotation changes to be detected.
 
 ## Credits
 

@@ -187,7 +187,6 @@ const MODES = SCHEDULE_DATA.modes.map((spec) => ({
   defaultDurationMs: spec.defaultDurationMin * 60_000,
   defaultAnchorMs: spec.defaultAnchorMs,
   defaultMapIndex: spec.defaultMapIndex ?? 0,
-  hasCounters: Boolean(spec.hasCounters),
   maps: spec.mapIds.map((id) => MAPS_BY_ID.get(id)).filter(Boolean),
 }));
 
@@ -263,19 +262,6 @@ function saveModeRotation(runtime) {
   return saved;
 }
 
-function makeDefaultCounts(mode) {
-  return Object.fromEntries(mode.maps.map(({ id }) => [id, 0]));
-}
-
-function readModeCounts(mode) {
-  const saved = readStorage(`${STORAGE_KEY}:counts:${mode.id}`);
-  if (saved?.version !== 1) return makeDefaultCounts(mode);
-  return Object.fromEntries(mode.maps.map(({ id }) => {
-    const value = Number(saved?.counts?.[id]);
-    return [id, Number.isSafeInteger(value) && value >= 0 ? value : 0];
-  }));
-}
-
 function readModeNotifications(mode) {
   const saved = readStorage(`${STORAGE_KEY}:notifications:${mode.id}`);
   if (saved?.version !== 1 || !Array.isArray(saved.mapIds)) return new Set();
@@ -289,15 +275,6 @@ function saveModeNotifications(runtime) {
     version: 1,
     mapIds: [...runtime.notificationMapIds],
   });
-}
-
-function saveModeCounts(runtime) {
-  const saved = writeStorage(`${STORAGE_KEY}:counts:${runtime.mode.id}`, {
-    version: 1,
-    counts: runtime.counts,
-  });
-  if (!saved) setStatus(runtime, "This browser could not save session data.");
-  return saved;
 }
 
 function setStatus(runtime, message = "") {
@@ -485,18 +462,7 @@ function loadAndDecodeHeroImage(image, map) {
   return loaded.then(() => image.decode().catch(() => { }));
 }
 
-function makeCountButton(action, symbol, label, mapId) {
-  const button = document.createElement("button");
-  button.className = "count-button";
-  button.type = "button";
-  button.textContent = symbol;
-  button.setAttribute("aria-label", label);
-  button.dataset.action = action;
-  button.dataset.mapId = mapId;
-  return button;
-}
-
-function createMapCard(map, hasCounters) {
+function createMapCard(map) {
   const card = document.createElement("article");
   card.className = "map-card";
   if (map.color) card.style.setProperty("--map-color", map.color);
@@ -548,35 +514,12 @@ function createMapCard(map, hasCounters) {
   copy.className = "map-card-copy";
   copy.append(text);
 
-  let countNumber = null;
-  let decrease = null;
-  if (hasCounters) {
-    card.dataset.mapId = map.id;
-    const count = document.createElement("div");
-    count.className = "map-count";
-    countNumber = document.createElement("span");
-    countNumber.className = "count-number";
-    const countCaption = document.createElement("span");
-    countCaption.className = "count-caption";
-    countCaption.textContent = "MATCHES PLAYED";
-    count.append(countNumber, countCaption);
-
-    decrease = makeCountButton("decrease", "−", `Decrease ${map.name} count`, map.id);
-    const increase = makeCountButton("increase", "+", `Increase ${map.name} count`, map.id);
-    const controls = document.createElement("div");
-    controls.className = "count-controls";
-    controls.append(decrease, increase);
-    card.append(thumbnail, copy, count, controls);
-  } else {
-    card.append(thumbnail, copy);
-  }
+  card.append(thumbnail, copy);
 
   return {
     card,
     stateLabel,
     countdown,
-    countNumber,
-    decrease,
     notificationButton,
   };
 }
@@ -584,7 +527,7 @@ function createMapCard(map, hasCounters) {
 function buildMapList(runtime) {
   const fragment = document.createDocumentFragment();
   for (const map of runtime.mode.maps) {
-    const refs = createMapCard(map, runtime.mode.hasCounters);
+    const refs = createMapCard(map);
     syncNotificationButton(refs.notificationButton, map, runtime.notificationMapIds.has(map.id));
 
     runtime.mapEntries.push(refs);
@@ -602,21 +545,6 @@ function buildMapSelect(runtime) {
     return option;
   });
   runtime.elements.settingsMap.replaceChildren(...options);
-}
-
-function renderCounts(runtime) {
-  if (!runtime.mode.hasCounters) return;
-  let total = 0;
-
-  for (const map of runtime.mode.maps) {
-    const count = runtime.counts[map.id];
-    const { countNumber, decrease } = runtime.mapElements.get(map.id);
-    countNumber.textContent = String(count);
-    decrease.disabled = count === 0;
-    total += count;
-  }
-
-  runtime.elements.total.textContent = String(total);
 }
 
 function updateHeroArtwork(runtime, currentMap) {
@@ -732,7 +660,7 @@ function applyRotationUpdate(runtime, rotation, message) {
   if (saved) setStatus(runtime, message);
 }
 
-function bindCounterEvents(runtime) {
+function bindMapListEvents(runtime) {
   runtime.elements.mapList.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
@@ -740,32 +668,9 @@ function bindCounterEvents(runtime) {
     const map = runtime.byId.get(button.dataset.mapId);
     if (!map) return;
 
-    const action = button.dataset.action;
-
-    if (action === "toggle-notification") {
+    if (button.dataset.action === "toggle-notification") {
       void toggleMapNotification(runtime, map, button);
-      return;
     }
-
-    if (!runtime.mode.hasCounters || (action !== "increase" && action !== "decrease")) return;
-
-    const change = action === "increase" ? 1 : -1;
-    runtime.counts[map.id] = Math.max(0, runtime.counts[map.id] + change);
-
-    const saved = saveModeCounts(runtime);
-    renderCounts(runtime);
-    if (saved) setStatus(runtime, `${map.name} ${change > 0 ? "+1" : "-1"}`);
-  });
-
-  if (!runtime.mode.hasCounters) return;
-
-  runtime.elements.resetCounters.addEventListener("click", () => {
-    if (!window.confirm(`Reset all ${runtime.mode.name} map counts for this session?`)) return;
-
-    runtime.counts = makeDefaultCounts(runtime.mode);
-    const saved = saveModeCounts(runtime);
-    renderCounts(runtime);
-    if (saved) setStatus(runtime, "Session map counts reset.");
   });
 }
 
@@ -784,9 +689,7 @@ function bindSettingsEvents(runtime) {
     applyRotationUpdate(
       runtime,
       makeDefaultRotation(runtime.mode),
-      runtime.mode.hasCounters
-        ? "Rotation timings reset to defaults. Map counts were kept."
-        : "Rotation timings reset to defaults.",
+      "Rotation timings reset to defaults."
     );
   });
 
@@ -819,9 +722,7 @@ function bindSettingsEvents(runtime) {
         startingMapIndex: selectedMap.index,
         durationMs: durationMinutes * 60_000,
       },
-      runtime.mode.hasCounters
-        ? "Rotation timing updated. Map counts were kept."
-        : "Rotation timing updated.",
+      "Rotation timing updated.",
     );
   });
 }
@@ -878,7 +779,7 @@ function createModePanelElement(mode, isFirst) {
   if (!isFirst) panel.hidden = true;
 
   const rotationPanel = document.createElement("section");
-  rotationPanel.className = mode.hasCounters ? "rotation-panel" : "rotation-panel mode-rotation";
+  rotationPanel.className = "rotation-panel";
   rotationPanel.setAttribute("aria-label", `${mode.name} rotation`);
 
   const rotationArt = document.createElement("div");
@@ -928,14 +829,13 @@ function createModePanelElement(mode, isFirst) {
   rotationPanel.append(rotationArt, rotationInfo);
 
   const mapSection = document.createElement("section");
-  mapSection.className = mode.hasCounters ? "session-section" : "mode-maps";
-  mapSection.setAttribute("aria-label", mode.hasCounters ? "Session map counters" : `${mode.name} maps`);
+  mapSection.className = "mode-maps";
+  mapSection.setAttribute("aria-label", `${mode.name} maps`);
 
   const mapList = document.createElement("div");
   mapList.className = "map-list";
   mapList.dataset.modeMapList = mode.id;
-  mapList.setAttribute("aria-label", mode.hasCounters ? `${mode.name} map counts` : `${mode.name} maps`);
-  mapSection.append(mapList);
+  mapList.setAttribute("aria-label", `${mode.name} maps`);
 
   const status = document.createElement("p");
   status.className = "status-message";
@@ -943,33 +843,7 @@ function createModePanelElement(mode, isFirst) {
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
 
-  const actions = document.createElement("div");
-  actions.className = "session-actions";
-  const controls = document.createElement("div");
-  controls.className = "session-controls";
-
-  const totalWrap = document.createElement("div");
-  totalWrap.className = "session-total";
-  totalWrap.setAttribute("aria-live", "polite");
-  const totalNumber = document.createElement("span");
-  totalNumber.className = "total-number";
-  totalNumber.dataset.sessionTotal = "";
-  totalNumber.textContent = "0";
-  const totalLabel = document.createElement("span");
-  totalLabel.className = "total-label";
-  totalLabel.textContent = "MATCHES PLAYED";
-  totalWrap.append(totalNumber, totalLabel);
-
-  const resetCounters = document.createElement("button");
-  resetCounters.className = "button button-quiet";
-  resetCounters.id = "reset-counters";
-  resetCounters.dataset.resetCounters = "";
-  resetCounters.type = "button";
-  resetCounters.textContent = "Reset matches played";
-
-  controls.append(totalWrap, resetCounters);
-  actions.append(status, controls);
-  mapSection.append(actions);
+  mapSection.append(mapList, status);
 
   const settingsDetails = document.createElement("details");
   settingsDetails.className = "settings-panel";
@@ -1007,7 +881,6 @@ function createModePanelElement(mode, isFirst) {
     createNumberField(`${mode.panelId}-settings-duration`, "Rotation length", "duration", 1, 180),
     createNumberField(`${mode.panelId}-settings-elapsed`, "Time elapsed on this map", "elapsed", 0),
   );
-  if (!mode.hasCounters) form.append(status);
   form.append(formActions);
 
   settingsDetails.append(summary, settingsCopy, form);
@@ -1056,8 +929,6 @@ function createModeRuntime(mode) {
     settingsDuration: panel.querySelector('input[name="duration"]'),
     settingsElapsed: panel.querySelector('input[name="elapsed"]'),
     resetRotation: panel.querySelector("[data-reset-rotation]"),
-    total: mode.hasCounters ? panel.querySelector("[data-session-total]") : null,
-    resetCounters: mode.hasCounters ? panel.querySelector("[data-reset-counters]") : null,
   };
 
   for (const image of heroImages) {
@@ -1068,7 +939,6 @@ function createModeRuntime(mode) {
     mode,
     byId: new Map(mode.maps.map((map, index) => [map.id, { ...map, index }])),
     rotation: readModeRotation(mode),
-    counts: mode.hasCounters ? readModeCounts(mode) : null,
     notificationMapIds: readModeNotifications(mode),
     mapEntries: [],
     mapElements: new Map(),
@@ -1083,8 +953,7 @@ function createModeRuntime(mode) {
 
   buildMapList(runtime);
   buildMapSelect(runtime);
-  renderCounts(runtime);
-  bindCounterEvents(runtime);
+  bindMapListEvents(runtime);
   bindSettingsEvents(runtime);
 
   return runtime;

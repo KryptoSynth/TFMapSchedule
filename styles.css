@@ -27,12 +27,10 @@ html {
 
 .brand,
 .eyebrow,
-.total-label,
 h1,
 h2,
 .map-name,
 .map-state,
-.count-caption,
 button,
 .settings-panel summary {
   font-stretch: 65%;
@@ -115,8 +113,7 @@ select {
   color: #171b12;
 }
 
-.eyebrow,
-.total-label {
+.eyebrow {
   margin: 0;
   color: var(--muted);
   font-size: 15px;
@@ -133,27 +130,6 @@ select {
 
 .mode-panel[hidden] {
   display: none;
-}
-
-.intro {
-  margin-bottom: 24px;
-}
-
-.mode-meta {
-  margin: 0;
-  color: var(--muted-soft);
-  font-size: 15px;
-}
-
-.mode-maps {
-  margin-top: 14px;
-}
-
-.mode-maps-heading {
-  margin-bottom: 12px;
-  font-size: clamp(28px, 5vw, 36px);
-  letter-spacing: -.035em;
-  text-transform: uppercase;
 }
 
 h1,
@@ -325,33 +301,8 @@ progress::-moz-progress-bar {
   box-shadow: inset -1px 0 var(--page);
 }
 
-.session-section {
+.mode-maps {
   margin-top: 14px;
-}
-
-.session-total {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-}
-
-.session-controls {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.total-number {
-  color: var(--accent);
-  font-size: 46px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 850;
-  line-height: 1;
-}
-
-.total-label {
-  color: var(--muted-soft);
-  font-size: 13px;
 }
 
 .map-list {
@@ -366,9 +317,8 @@ progress::-moz-progress-bar {
   min-height: 72px;
   padding: 5px 10px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
-  gap: 2px 8px;
   border: 1px solid var(--line);
   border-left: 5px solid var(--map-color);
   border-radius: 8px;
@@ -401,18 +351,8 @@ progress::-moz-progress-bar {
 .map-card-copy {
   min-width: 0;
   display: flex;
-  grid-column: 1 / -1;
-  grid-row: 1;
   align-items: center;
   gap: 6px;
-}
-
-.mode-maps .map-card {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.mode-maps .map-card-copy {
-  grid-row: 1;
 }
 
 .map-card-text {
@@ -545,45 +485,18 @@ progress::-moz-progress-bar {
   font-variant-numeric: tabular-nums;
 }
 
-.map-count {
-  min-width: 0;
-  display: flex;
-  grid-column: 1;
-  grid-row: 2;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 5px;
-  white-space: nowrap;
+.status-message {
+  margin: 10px 0 0;
+  color: var(--accent);
+  font-size: 17px;
 }
 
-.count-number {
-  display: inline;
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 800;
-  line-height: 1;
+.status-message:empty {
+  display: none;
 }
 
-.count-caption {
-  color: #f3f5f7;
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-
-.count-controls {
-  display: flex;
-  grid-column: 2;
-  grid-row: 2;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.count-button,
 .button {
-  min-height: 32px;
+  min-height: 40px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -591,37 +504,6 @@ progress::-moz-progress-bar {
   color: var(--text);
   font-weight: 800;
   text-transform: uppercase;
-}
-
-.count-button {
-  width: 40px;
-  min-height: 32px;
-  padding: 0;
-  font-size: 26px;
-}
-
-.count-button:disabled {
-  cursor: not-allowed;
-  opacity: .4;
-}
-
-.session-actions {
-  min-height: 52px;
-  padding-top: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.status-message {
-  margin: 0;
-  color: var(--accent);
-  font-size: 17px;
-}
-
-.button {
-  min-height: 40px;
 }
 
 .button-quiet {
@@ -702,14 +584,6 @@ progress::-moz-progress-bar {
   border-color: #ff6b6b;
 }
 
-.settings-form .status-message {
-  grid-column: 1 / -1;
-}
-
-.settings-form .status-message:empty {
-  display: none;
-}
-
 .input-with-unit {
   position: relative;
 }
@@ -761,7 +635,6 @@ progress::-moz-progress-bar {
     color: var(--text);
   }
 
-  .count-button:hover:not(:disabled),
   .button-quiet:hover {
     border-color: #657181;
     background: #303a47;
@@ -783,7 +656,6 @@ progress::-moz-progress-bar {
   color: var(--text);
 }
 
-.count-button:active:not(:disabled),
 .button-quiet:active {
   border-color: #657181;
   background: #303a47;
@@ -844,7 +716,6 @@ progress::-moz-progress-bar {
 
   .map-card {
     padding: 5px 8px;
-    gap: 0 5px;
   }
 
   .map-card-copy {
@@ -861,29 +732,6 @@ progress::-moz-progress-bar {
     min-height: 38px;
   }
 
-  .map-count {
-    gap: 5px;
-  }
-
-  .count-number {
-    font-size: 25px;
-  }
-
-  .count-caption {
-    font-size: 13px;
-    letter-spacing: .04em;
-  }
-
-  .count-button {
-    width: 40px;
-    min-height: 40px;
-    font-size: 26px;
-  }
-
-  .count-controls {
-    gap: 6px;
-  }
-
   .settings-form {
     grid-template-columns: 1fr;
   }
@@ -894,30 +742,6 @@ progress::-moz-progress-bar {
 
   .settings-actions .button {
     flex: 1;
-  }
-
-  .session-actions {
-    flex-wrap: wrap;
-  }
-
-  .session-total {
-    align-items: center;
-    gap: 5px;
-  }
-
-  .session-total .total-label {
-    max-width: 84px;
-    line-height: 1.05;
-  }
-
-  .session-controls {
-    flex: 1 0 100%;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  #reset-counters {
-    white-space: nowrap;
   }
 
   .page-footer {
@@ -934,7 +758,6 @@ progress::-moz-progress-bar {
     transition: opacity 500ms ease;
   }
 
-  .count-button,
   .button {
     transition: background-color 120ms ease, border-color 120ms ease;
   }
