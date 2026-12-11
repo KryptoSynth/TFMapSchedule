@@ -1,6 +1,6 @@
 const SCHEDULE_DATA = {
-  lastUpdated: "2026/12/06",
-  gameVersion: "12.6.0",
+  lastUpdated: "2026/12/11",
+  gameVersion: "12.7.0",
   maps: [
     { id: "monaco", name: "Monaco", color: "#ffdd00" },
     { id: "seoul", name: "Seoul", color: "#2584dd" },
@@ -23,9 +23,9 @@ const SCHEDULE_DATA = {
       panelId: "point-break",
       name: "Point Break",
       navLabel: "Point Break",
-      defaultDurationMin: 6,
-      defaultAnchorMs: Date.UTC(2026, 11, 2, 13, 36, 0),
-      hasCounters: true,
+      defaultDurationMin: 8,
+      // 48 min rotation
+      defaultAnchorMs: Date.UTC(2026, 11, 10, 19, 44, 0),
       mapIds: [
         "monaco",
         "starlight-hollow",
@@ -41,8 +41,8 @@ const SCHEDULE_DATA = {
       name: "Cashout",
       navLabel: "Ranked/Cashout/Quick Cash",
       defaultDurationMin: 8,
-      defaultAnchorMs: Date.UTC(2026, 11, 2, 13, 12, 0),
-      hasCounters: true,
+      // 88 min rotation
+      defaultAnchorMs: Date.UTC(2026, 11, 10, 19, 12, 0),
       mapIds: [
         "monaco",
         "seoul",
@@ -63,8 +63,8 @@ const SCHEDULE_DATA = {
       name: "Power Shift",
       navLabel: "Power Shift",
       defaultDurationMin: 8,
-      defaultAnchorMs: Date.UTC(2026, 11, 2, 14, 8, 0),
-      hasCounters: true,
+      // 64 min rotation
+      defaultAnchorMs: Date.UTC(2026, 11, 10, 19, 28, 0),
       mapIds: [
         "monaco",
         "seoul",
@@ -81,9 +81,9 @@ const SCHEDULE_DATA = {
       panelId: "team-deathmatch",
       name: "Team Deathmatch",
       navLabel: "Team Deathmatch",
-      defaultDurationMin: 10,
-      defaultAnchorMs: Date.UTC(2026, 11, 2, 13, 50, 0),
-      hasCounters: true,
+      defaultDurationMin: 8,
+      // 104 min rotation
+      defaultAnchorMs: Date.UTC(2026, 11, 10, 19, 12, 0),
       mapIds: [
         "monaco",
         "seoul",
