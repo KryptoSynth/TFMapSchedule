@@ -12,4 +12,8 @@ A client-side map rotation tracker for THE FINALS with browser notifications sup
 
 - The timers are synchronized with the [UTCTime public UTC API](https://utctime.app/api).
 
+## Disclaimers
+
 - This is a fan-made project and is not affiliated with Embark Studios AB.
+
+- This project was largely developed with the assistance of LLMs (Gemini 4 and GPT 6).
