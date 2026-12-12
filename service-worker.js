@@ -51,6 +51,11 @@ self.addEventListener("notificationclick", (event) => {
         continue;
       }
 
+      if (client.url === targetUrl.href) {
+        await client.focus();
+        return;
+      }
+
       try {
         const navigatedClient = await client.navigate(targetUrl.href);
         await (navigatedClient || client).focus();

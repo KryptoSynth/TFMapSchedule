@@ -335,18 +335,17 @@ async function toggleMapNotification(runtime, map, button) {
   }
 }
 
-async function notifyMapActive(runtime, map) {
-  if (!runtime.notificationMapIds.has(map.id)) return;
+async function notifyMapActive(runtime, map, slot = getRotation(runtime).slot) {
+  if (!map || !runtime.notificationMapIds.has(map.id)) return;
   if (!("Notification" in window) || window.Notification.permission !== "granted") return;
 
   try {
     const registration = await getServiceWorkerRegistration();
-    const rotation = getRotation(runtime);
 
     await registration.showNotification("THE FINALS map rotation", {
       body: `${map.name} is now active in ${runtime.mode.name}.`,
       icon: new URL("./favicon.svg", registration.scope).href,
-      tag: `the-finals-${runtime.mode.id}-${rotation.slot}`,
+      tag: `the-finals-${runtime.mode.id}-${slot}`,
       data: {
         url: new URL(`#${runtime.mode.panelId}`, registration.scope).href,
       },
@@ -362,7 +361,7 @@ function checkRotationNotifications(runtime, now = getCurrentTime()) {
   if (rotation.slot === runtime.lastNotificationSlot) return;
 
   runtime.lastNotificationSlot = rotation.slot;
-  notifyMapActive(runtime, runtime.mode.maps[rotation.currentIndex]);
+  void notifyMapActive(runtime, runtime.mode.maps[rotation.currentIndex], rotation.slot);
 }
 
 function positiveModulo(value, length) {
@@ -404,9 +403,13 @@ function setHeroImageSource(image, map) {
 }
 
 function loadAndDecodeHeroImage(image, map) {
+  image._loadAbort?.abort();
+  const controller = new AbortController();
+  image._loadAbort = controller;
+
   const loaded = new Promise((resolve, reject) => {
-    image.addEventListener("load", resolve, { once: true });
-    image.addEventListener("error", reject, { once: true });
+    image.addEventListener("load", resolve, { once: true, signal: controller.signal });
+    image.addEventListener("error", reject, { once: true, signal: controller.signal });
   });
   setHeroImageSource(image, map);
   return loaded.then(() => image.decode().catch(() => { }));
@@ -497,7 +500,10 @@ function updateHeroArtwork(runtime, currentMap) {
   }
 
   const incomingImage = runtime.activeHeroImage === currentImage ? nextImage : currentImage;
-  const imageReady = incomingImage.dataset.source === currentMap.id
+  const isAlreadyLoaded = incomingImage.dataset.source === currentMap.id
+    && incomingImage.complete
+    && incomingImage.naturalWidth > 0;
+  const imageReady = isAlreadyLoaded
     ? incomingImage.decode().catch(() => { })
     : loadAndDecodeHeroImage(incomingImage, currentMap);
   const request = ++runtime.heroImageRequest;
@@ -710,7 +716,10 @@ function createModeRuntime(mode, isInitialActive = false) {
   };
 
   for (const image of heroImages) {
-    image.addEventListener("error", () => image.classList.remove("is-visible"));
+    image.addEventListener("error", () => {
+      delete image.dataset.source;
+      image.classList.remove("is-visible");
+    });
   }
 
   const runtime = {
@@ -796,7 +805,20 @@ window.setInterval(() => {
   void synchronizeClock({ force: true });
 }, CLOCK_SYNC_INTERVAL_MS);
 
+let lastTickWallMs = Date.now();
+let lastTickPerfMs = performance.now();
+
 window.setInterval(() => {
+  const wallNow = Date.now();
+  const perfNow = performance.now();
+  const driftMs = Math.abs((wallNow - lastTickWallMs) - (perfNow - lastTickPerfMs));
+  lastTickWallMs = wallNow;
+  lastTickPerfMs = perfNow;
+
+  if (driftMs > 5_000) {
+    void synchronizeClock({ force: true });
+  }
+
   const now = getCurrentTime();
   for (const runtime of runtimesByPanelId.values()) {
     checkRotationNotifications(runtime, now);

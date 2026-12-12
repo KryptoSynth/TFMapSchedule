@@ -257,6 +257,7 @@ h1 {
 }
 
 .next-timer {
+  flex-shrink: 0;
   color: var(--accent);
   font-size: clamp(42px, 7vw, 58px);
   font-variant-numeric: tabular-nums;
@@ -333,10 +334,20 @@ progress::-moz-progress-bar {
 }
 
 .map-card.is-current {
-  padding: 1px 6px 1px 10px;
-  border: 5px solid var(--map-color);
+  border-color: var(--map-color);
   border-radius: 12px;
   background: color-mix(in srgb, var(--map-color) 12%, var(--panel-raised));
+}
+
+.map-card.is-current::after {
+  position: absolute;
+  inset: -1px -1px -1px -5px;
+  z-index: 3;
+  box-sizing: border-box;
+  border: 5px solid var(--map-color);
+  border-radius: 12px;
+  pointer-events: none;
+  content: "";
 }
 
 .map-card.is-current::before,
@@ -560,12 +571,6 @@ progress::-moz-progress-bar {
 }
 
 @media (max-width: 620px) {
-  .page-footer {
-    font-size: 12px;
-  }
-}
-
-@media (max-width: 620px) {
   html {
     scroll-padding-top: 160px;
   }
@@ -602,9 +607,9 @@ progress::-moz-progress-bar {
 
   .rotation-art::after {
     background: radial-gradient(ellipse 140% 90% at 0% 100%,
-      rgb(12 17 23 / 95%) 0%,
-      rgb(12 17 23 / 62%) 54%,
-      transparent 100%);
+        rgb(12 17 23 / 95%) 0%,
+        rgb(12 17 23 / 62%) 54%,
+        transparent 100%);
   }
 
   .rotation-copy {
@@ -617,10 +622,6 @@ progress::-moz-progress-bar {
 
   .map-card {
     padding: 5px 8px;
-  }
-
-  .map-card.is-current {
-    padding: 1px 4px 1px 8px;
   }
 
   .map-card-copy {
@@ -639,6 +640,7 @@ progress::-moz-progress-bar {
 
   .page-footer {
     flex-direction: column;
+    font-size: 12px;
   }
 }
 
