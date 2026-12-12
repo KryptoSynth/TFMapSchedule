@@ -520,6 +520,10 @@ progress::-moz-progress-bar {
   color: var(--accent);
 }
 
+.footer-repo-link {
+  margin-right: auto;
+}
+
 .page-footer {
   margin-top: 16px;
   padding-top: 10px;

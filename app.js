@@ -36,7 +36,7 @@ const lastUpdatedElement = document.querySelector("[data-last-updated]");
 const clockStatusElement = document.querySelector("[data-clock-status]");
 
 if (lastUpdatedElement) {
-  lastUpdatedElement.textContent = `Last updated: ${LAST_UPDATED} · Game version: ${GAME_VERSION} ·`;
+  lastUpdatedElement.textContent = `Rotations last updated: ${LAST_UPDATED} · Game version: ${GAME_VERSION} ·`;
 }
 
 function getCurrentTime() {
