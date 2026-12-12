@@ -30,8 +30,6 @@ function getServiceWorkerRegistration() {
   return serviceWorkerRegistrationPromise;
 }
 
-// The worker's default scope is its containing directory, including on
-// GitHub Pages project sites such as /repository-name/.
 void getServiceWorkerRegistration().catch(() => { });
 
 const lastUpdatedElement = document.querySelector("[data-last-updated]");
@@ -134,7 +132,6 @@ async function synchronizeClock({ force = false } = {}) {
         throw failure?.reason ?? new Error("No valid clock samples received.");
       }
 
-      // The lowest-latency sample provides the least network uncertainty.
       const bestSample = samples.reduce((best, sample) =>
         sample.roundTripMs < best.roundTripMs ? sample : best,
       );
@@ -154,8 +151,6 @@ async function synchronizeClock({ force = false } = {}) {
       for (const runtime of runtimesByPanelId.values()) {
         const correctedSlot = getRotation(runtime, now).slot;
 
-        // Establish the initial baseline and suppress false notifications
-        // if a later clock correction moves backward across a rotation.
         if (isInitialSync || correctedSlot < runtime.lastNotificationSlot) {
           runtime.lastNotificationSlot = correctedSlot;
         }
@@ -417,7 +412,7 @@ function loadAndDecodeHeroImage(image, map) {
   return loaded.then(() => image.decode().catch(() => { }));
 }
 
-function createMapCard(map) {
+function createMapCard(map, eager = true) {
   const card = document.createElement("article");
   card.className = "map-card";
   if (map.color) card.style.setProperty("--map-color", map.color);
@@ -433,17 +428,10 @@ function createMapCard(map) {
   const image = document.createElement("img");
   image.src = `./assets/maps/${map.id}-thumb.webp`;
   image.alt = "";
-  image.loading = "lazy";
-  image.decoding = "async";
-  image.fetchPriority = "low";
+  if (!eager) image.loading = "lazy";
   image.addEventListener("error", () => image.remove(), { once: true });
-  const revealDecodedImage = () => {
-    image.decode().then(() => image.classList.add("is-loaded")).catch(() => { });
-  };
-  image.addEventListener("load", revealDecodedImage, { once: true });
   picture.append(jxlSource, image);
   thumbnail.append(picture);
-  if (image.complete && image.naturalWidth > 0) revealDecodedImage();
 
   const stateLabel = document.createElement("span");
   stateLabel.className = "map-state";
@@ -479,10 +467,10 @@ function createMapCard(map) {
   };
 }
 
-function buildMapList(runtime) {
+function buildMapList(runtime, eager = true) {
   const fragment = document.createDocumentFragment();
   for (const map of runtime.mode.maps) {
-    const refs = createMapCard(map);
+    const refs = createMapCard(map, eager);
     syncNotificationButton(refs.notificationButton, map, runtime.notificationMapIds.has(map.id));
 
     runtime.mapEntries.push(refs);
@@ -497,17 +485,14 @@ function updateHeroArtwork(runtime, currentMap) {
 
   if (!runtime.renderedCurrentMapId) {
     currentImage.fetchPriority = runtime === activeRuntime ? "high" : "low";
-    const request = ++runtime.heroImageRequest;
-    loadAndDecodeHeroImage(currentImage, currentMap).then(() => {
-      if (request !== runtime.heroImageRequest || runtime.renderedCurrentMapId !== currentMap.id) return;
-      currentImage.classList.add("is-visible");
+    setHeroImageSource(currentImage, currentMap);
+    currentImage.classList.add("is-visible");
+    window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          currentImage.classList.add("can-transition");
-          nextImage.classList.add("can-transition");
-        });
+        currentImage.classList.add("can-transition");
+        nextImage.classList.add("can-transition");
       });
-    }).catch(() => { });
+    });
     return;
   }
 
@@ -600,9 +585,11 @@ function createHeroPicture(fetchPriority) {
   const image = document.createElement("img");
   image.className = "hero-image";
   image.alt = "";
-  image.decoding = "async";
   image.fetchPriority = fetchPriority;
-  if (fetchPriority === "high") image.loading = "eager";
+  if (fetchPriority === "high") {
+    image.loading = "eager";
+    image.decoding = "sync";
+  }
   picture.append(source, image);
   return picture;
 }
@@ -706,7 +693,7 @@ function buildModeShell() {
   modePanels = [...modePanelsContainer.querySelectorAll("[data-mode-panel]")];
 }
 
-function createModeRuntime(mode) {
+function createModeRuntime(mode, isInitialActive = false) {
   const panel = document.getElementById(mode.panelId);
   const heroImages = [...panel.querySelectorAll(".hero-image")];
   const elements = {
@@ -741,7 +728,7 @@ function createModeRuntime(mode) {
 
   runtime.lastNotificationSlot = getRotation(runtime).slot;
 
-  buildMapList(runtime);
+  buildMapList(runtime, isInitialActive);
   bindMapListEvents(runtime);
 
   return runtime;
@@ -759,6 +746,9 @@ function showSelectedMode() {
 
   if (activeRuntime) {
     renderModeRotation(activeRuntime);
+    for (const image of activeRuntime.elements.mapList.querySelectorAll('img[loading="lazy"]')) {
+      image.removeAttribute("loading");
+    }
     if (activeRuntime.currentMapColor) {
       document.documentElement.style.setProperty("--accent", activeRuntime.currentMapColor);
     }
@@ -767,15 +757,15 @@ function showSelectedMode() {
 
 buildModeShell();
 
+const initialPanelId = getSelectedPanelId();
 for (const mode of MODES) {
-  runtimesByPanelId.set(mode.panelId, createModeRuntime(mode));
+  runtimesByPanelId.set(mode.panelId, createModeRuntime(mode, mode.panelId === initialPanelId));
 }
 
 window.addEventListener("hashchange", showSelectedMode);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
 
-  // Force a fresh clock reading after returning from the background.
   void synchronizeClock({ force: true }).then(() => {
     const now = getCurrentTime();
 

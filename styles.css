@@ -165,7 +165,8 @@ h1 {
   justify-content: flex-end;
   overflow: hidden;
   border-left: 5px solid var(--map-color);
-  background: radial-gradient(ellipse at 80% 5%, color-mix(in srgb, var(--map-color) 75%, transparent), transparent 53%), linear-gradient(125deg, #111923, color-mix(in srgb, var(--map-color) 42%, #141923));
+  background: radial-gradient(ellipse at 80% 5%, color-mix(in srgb, var(--map-color) 75%, transparent), transparent 53%),
+    linear-gradient(125deg, #111923, color-mix(in srgb, var(--map-color) 42%, #141923));
 }
 
 .rotation-art::after {
@@ -379,11 +380,6 @@ progress::-moz-progress-bar {
   display: block;
   object-fit: cover;
   object-position: center bottom;
-  opacity: 0;
-}
-
-.map-thumbnail img.is-loaded {
-  opacity: 1;
 }
 
 .map-card> :not(.map-thumbnail) {
