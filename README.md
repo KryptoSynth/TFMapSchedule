@@ -2,18 +2,13 @@
 
 A client-side map rotation tracker for THE FINALS with browser notifications support. The site must remain open (or in a background tab without throttling) for rotation changes to be detected.
 
-## Credits
+## Credits & References
 
-- The original site reference is [PBmap](https://github.com/azeezfedille/PBmap) by [@azeezfedille](https://github.com/azeezfedille).
+- **Rotation data:** [Finals.id Companion App](https://finals.id/download)
+- **Original reference:** [PBmap](https://github.com/azeezfedille/PBmap) by [@azeezfedille](https://github.com/azeezfedille)
+- **Font:** [Saira](https://github.com/Omnibus-Type/Saira) by the **Saira Project Authors (Omnibus-Type)**, served remotely via [Google Fonts](https://fonts.google.com/specimen/Saira) under [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/saira/OFL.txt)
+- **Images:** Original map images are property of Embark Studios AB; re-encoded into [JPEG XL](https://github.com/libjxl/libjxl) (`--progressive`) and [WebP](https://imagemagick.org/)
+- **Time sync:** [UTCTime public UTC API](https://utctime.app/api)
+- **Development:** Largely developed with LLM assistance (Gemini 4 Hydrogen and GPT 6 Luna)
 
-- **Saira by the Saira Project Authors (Omnibus-Type)** is served remotely by Google Fonts. It is licensed under [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/saira/OFL.txt).
-
-- The map images are re-encoded in JPEG XL format using [libjxl](https://github.com/libjxl/libjxl) with the `--progressive` flag and in WebP format using [ImageMagick](https://imagemagick.org/). The original images are property of Embark Studios AB.
-
-- The timers are synchronized with the [UTCTime public UTC API](https://utctime.app/api).
-
-## Disclaimers
-
-- This is a fan-made project and is not affiliated with Embark Studios AB.
-
-- This project was largely developed with the assistance of LLMs (Gemini 4 and GPT 6).
+*Fan-made project, not affiliated with Embark Studios AB.*
