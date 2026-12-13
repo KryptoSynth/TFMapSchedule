@@ -6,11 +6,11 @@ const TIME_API_URL = "https://utctime.app/api/now";
 const CLOCK_SYNC_INTERVAL_MS = 60 * 60_000;
 const CLOCK_SYNC_SAMPLE_COUNT = 3;
 const CLOCK_SYNC_TIMEOUT_MS = 8_000;
+const HERO_PRELOAD_LEAD_MS = 15_000;
 
 let serviceWorkerRegistrationPromise;
 let synchronizedClock = null;
 let clockSyncPromise = null;
-let clockSyncFailed = false;
 
 function getServiceWorkerRegistration() {
   if (!("serviceWorker" in navigator)) {
@@ -30,13 +30,10 @@ function getServiceWorkerRegistration() {
   return serviceWorkerRegistrationPromise;
 }
 
-void getServiceWorkerRegistration().catch(() => { });
-
 const lastUpdatedElement = document.querySelector("[data-last-updated]");
-const clockStatusElement = document.querySelector("[data-clock-status]");
 
 if (lastUpdatedElement) {
-  lastUpdatedElement.textContent = `Rotations last updated: ${LAST_UPDATED} · Game version: ${GAME_VERSION} ·`;
+  lastUpdatedElement.textContent = `Rotations last updated: ${LAST_UPDATED} · Game version: ${GAME_VERSION}`;
 }
 
 function getCurrentTime() {
@@ -44,16 +41,6 @@ function getCurrentTime() {
 
   return synchronizedClock.epochMs
     + (performance.now() - synchronizedClock.performanceMs);
-}
-
-function updateClockStatus() {
-  if (!clockStatusElement) return;
-
-  clockStatusElement.textContent = !synchronizedClock
-    ? "Clock: device fallback"
-    : clockSyncFailed
-      ? "Clock: internet UTC (last successful sync)"
-      : "Clock: internet UTC";
 }
 
 async function fetchClockSample(sampleIndex) {
@@ -143,9 +130,6 @@ async function synchronizeClock({ force = false } = {}) {
         performanceMs: bestSample.performanceMs,
       };
 
-      clockSyncFailed = false;
-      updateClockStatus();
-
       const now = getCurrentTime();
 
       for (const runtime of runtimesByPanelId.values()) {
@@ -160,8 +144,6 @@ async function synchronizeClock({ force = false } = {}) {
 
       return true;
     } catch (error) {
-      clockSyncFailed = true;
-      updateClockStatus();
       console.warn("Internet clock synchronization failed:", error);
       return false;
     }
@@ -281,7 +263,7 @@ async function toggleMapNotification(runtime, map, button) {
     if (!saveModeNotifications(runtime)) {
       setStatus(runtime, "Notifications disabled, but this browser could not save the preference.");
     } else {
-      setStatus(runtime, `${map.name} notifications disabled.`);
+      setStatus(runtime, `Notifications disabled for ${map.name}.`);
     }
     return;
   }
@@ -431,6 +413,7 @@ function createMapCard(map, eager = true) {
   const image = document.createElement("img");
   image.src = `./assets/maps/${map.id}-thumb.webp`;
   image.alt = "";
+  image.decoding = "async";
   if (!eager) image.loading = "lazy";
   image.addEventListener("error", () => image.remove(), { once: true });
   picture.append(jxlSource, image);
@@ -447,7 +430,7 @@ function createMapCard(map, eager = true) {
   const nameLine = document.createElement("div");
   nameLine.className = "map-name-line";
   const notificationButton = makeNotificationButton(map);
-  nameLine.append(stateLabel, name, notificationButton);
+  nameLine.append(name, stateLabel, notificationButton);
 
   const countdown = document.createElement("p");
   countdown.className = "map-countdown";
@@ -539,7 +522,6 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
     runtime.elements.art.style.setProperty("--map-color", currentMap.color);
     runtime.elements.progress.parentElement.style.setProperty("--next-map-color", nextMap.color);
     runtime.elements.progress.style.setProperty("--current-map-color", currentMap.color);
-    runtime.elements.progress.style.setProperty("--next-map-color", nextMap.color);
     runtime.elements.nextName.textContent = nextMap.name;
 
     updateHeroArtwork(runtime, currentMap);
@@ -551,7 +533,23 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
     }
   }
 
-  runtime.elements.nextCountdown.textContent = formatCountdown(rotation.remainingMs);
+  if (
+    !document.hidden &&
+    runtime === activeRuntime &&
+    rotation.remainingMs <= HERO_PRELOAD_LEAD_MS &&
+    runtime.activeHeroImage.dataset.source === currentMap.id
+  ) {
+    const { currentImage, nextImage } = runtime.elements;
+    const inactiveImage = runtime.activeHeroImage === currentImage ? nextImage : currentImage;
+    if (inactiveImage.dataset.source !== nextMap.id) {
+      void loadAndDecodeHeroImage(inactiveImage, nextMap).catch(() => { });
+    }
+  }
+
+  const nextText = formatCountdown(rotation.remainingMs);
+  if (runtime.elements.nextCountdown.textContent !== nextText) {
+    runtime.elements.nextCountdown.textContent = nextText;
+  }
   runtime.elements.progress.value = rotation.progress;
 
   const { mapEntries } = runtime;
@@ -563,9 +561,12 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
       ? rotation.remainingMs
       : rotation.remainingMs + (distance - 1) * rotation.durationMs;
 
-    mapEntries[i].countdown.textContent = isCurrent
+    const countdownText = isCurrent
       ? `Active for ${formatCountdown(timeToTurn)}`
       : `Active in ${formatCountdown(timeToTurn)}`;
+    if (mapEntries[i].countdown.textContent !== countdownText) {
+      mapEntries[i].countdown.textContent = countdownText;
+    }
   }
 }
 
@@ -724,7 +725,7 @@ function createModeRuntime(mode, isInitialActive = false) {
 
   const runtime = {
     mode,
-    byId: new Map(mode.maps.map((map, index) => [map.id, { ...map, index }])),
+    byId: new Map(mode.maps.map((map) => [map.id, map])),
     notificationMapIds: readModeNotifications(mode),
     mapEntries: [],
     mapElements: new Map(),
@@ -767,15 +768,31 @@ function showSelectedMode() {
 buildModeShell();
 
 const initialPanelId = getSelectedPanelId();
+let hasSavedNotifications = false;
 for (const mode of MODES) {
-  runtimesByPanelId.set(mode.panelId, createModeRuntime(mode, mode.panelId === initialPanelId));
+  const runtime = createModeRuntime(mode, mode.panelId === initialPanelId);
+  if (runtime.notificationMapIds.size > 0) hasSavedNotifications = true;
+  runtimesByPanelId.set(mode.panelId, runtime);
+}
+
+if (
+  hasSavedNotifications &&
+  "Notification" in window &&
+  window.Notification.permission === "granted"
+) {
+  void getServiceWorkerRegistration().catch(() => { });
 }
 
 window.addEventListener("hashchange", showSelectedMode);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden) {
+    scheduleNextTick();
+    return;
+  }
 
-  void synchronizeClock({ force: true }).then(() => {
+  scheduleNextTick();
+
+  void synchronizeClock().then(() => {
     const now = getCurrentTime();
 
     for (const runtime of runtimesByPanelId.values()) {
@@ -783,6 +800,7 @@ document.addEventListener("visibilitychange", () => {
     }
 
     if (activeRuntime) renderModeRotation(activeRuntime, now);
+    scheduleNextTick(now);
   });
 });
 
@@ -807,8 +825,44 @@ window.setInterval(() => {
 
 let lastTickWallMs = Date.now();
 let lastTickPerfMs = performance.now();
+let tickTimeoutId;
 
-window.setInterval(() => {
+function hasAnyEnabledNotifications() {
+  for (const runtime of runtimesByPanelId.values()) {
+    if (runtime.notificationMapIds.size > 0) return true;
+  }
+  return false;
+}
+
+function getNextNotificationBoundaryDelayMs(now) {
+  let minDelayMs = Infinity;
+  for (const runtime of runtimesByPanelId.values()) {
+    if (runtime.notificationMapIds.size === 0) continue;
+    const remainingMs = getRotation(runtime, now).remainingMs;
+    if (remainingMs < minDelayMs) minDelayMs = remainingMs;
+  }
+  return Number.isFinite(minDelayMs) ? minDelayMs + 50 : null;
+}
+
+function scheduleNextTick(now = getCurrentTime()) {
+  window.clearTimeout(tickTimeoutId);
+  tickTimeoutId = undefined;
+
+  if (document.hidden) {
+    if (!hasAnyEnabledNotifications()) return;
+    const boundaryDelayMs = getNextNotificationBoundaryDelayMs(now);
+    if (boundaryDelayMs === null) return;
+    tickTimeoutId = window.setTimeout(runTick, Math.max(250, boundaryDelayMs));
+    return;
+  }
+
+  const delayMs = activeRuntime
+    ? Math.max(100, (getRotation(activeRuntime, now).remainingMs % 1000) || 1000)
+    : 1000;
+  tickTimeoutId = window.setTimeout(runTick, delayMs);
+}
+
+function runTick() {
   const wallNow = Date.now();
   const perfNow = performance.now();
   const driftMs = Math.abs((wallNow - lastTickWallMs) - (perfNow - lastTickPerfMs));
@@ -823,5 +877,8 @@ window.setInterval(() => {
   for (const runtime of runtimesByPanelId.values()) {
     checkRotationNotifications(runtime, now);
   }
-  if (activeRuntime) renderModeRotation(activeRuntime, now);
-}, 1000);
+  if (!document.hidden && activeRuntime) renderModeRotation(activeRuntime, now);
+  scheduleNextTick(now);
+}
+
+scheduleNextTick();

@@ -27,7 +27,6 @@ html {
 
 .brand,
 .eyebrow,
-h1,
 h2,
 .map-name,
 .map-state,
@@ -86,6 +85,11 @@ button {
   text-transform: uppercase;
 }
 
+.brand h1 {
+  margin: 0;
+  font: inherit;
+}
+
 .mode-nav {
   display: flex;
   flex-wrap: wrap;
@@ -126,19 +130,9 @@ button {
   display: none;
 }
 
-h1,
 h2,
 p {
   margin-top: 0;
-}
-
-h1 {
-  margin-bottom: 5px;
-  font-size: clamp(44px, 8vw, 72px);
-  letter-spacing: -.055em;
-  line-height: 1;
-  font-style: italic;
-  text-transform: uppercase;
 }
 
 .map-name,
@@ -406,7 +400,6 @@ progress::-moz-progress-bar {
 }
 
 .map-name {
-  order: 1;
   flex: 1 1 auto;
   min-width: 0;
   margin: 0 -0.25em 0 0;
@@ -431,7 +424,6 @@ progress::-moz-progress-bar {
 }
 
 .map-card .map-state {
-  order: 2;
   flex: none;
 }
 
@@ -450,7 +442,6 @@ progress::-moz-progress-bar {
 }
 
 .map-card .notification-button {
-  order: 3;
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
@@ -526,19 +517,15 @@ progress::-moz-progress-bar {
   margin-bottom: 14px;
 }
 
-.settings-copy a,
-.page-footer a {
+.settings-copy a {
   color: var(--accent);
-}
-
-.footer-repo-link {
-  margin-right: auto;
 }
 
 .page-footer {
   margin-top: 16px;
   padding-top: 10px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
   color: var(--muted-soft);
