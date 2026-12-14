@@ -176,10 +176,24 @@ const OVERVIEW_PANEL_ID = "overview";
 const SETTINGS_PANEL_ID = "settings";
 const DEFAULT_ACCENT_COLOR = "#e9ff68";
 const DEFAULT_DOCUMENT_TITLE = document.title;
-const LOCAL_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-});
+const FALLBACK_TIME_ZONES = [
+  "UTC",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+  "America/Sao_Paulo",
+  "Europe/London",
+  "Europe/Paris",
+  "Europe/Berlin",
+  "Asia/Dubai",
+  "Asia/Kolkata",
+  "Asia/Singapore",
+  "Asia/Tokyo",
+  "Australia/Sydney",
+];
+let localTimeFormatter = null;
+let longTimeZoneFormatter = null;
 const modeNav = document.querySelector("[data-mode-nav]");
 const modePanelsContainer = document.querySelector("[data-mode-panels]");
 const settingsPanel = document.getElementById(SETTINGS_PANEL_ID);
@@ -191,6 +205,7 @@ const clockSyncStatusElement = settingsPanel?.querySelector("[data-clock-sync-st
 const dynamicTitleInput = settingsPanel?.querySelector('[data-setting="dynamic-title"]') ?? null;
 const leadTimeSelect = settingsPanel?.querySelector('[data-setting="lead-time"]') ?? null;
 const soundAlertInput = settingsPanel?.querySelector('[data-setting="sound-alert"]') ?? null;
+const timeZoneSelect = settingsPanel?.querySelector('[data-setting="time-zone"]') ?? null;
 let sharedAudioContext = null;
 let modePanels = [];
 let modeLinks = [];
@@ -242,6 +257,16 @@ function saveModeNotifications(runtime) {
   });
 }
 
+function isValidTimeZone(timeZone) {
+  if (typeof timeZone !== "string" || !timeZone || timeZone === "auto") return false;
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function readAppSettings() {
   const saved = readStorage(`${STORAGE_KEY}:settings`);
   const leadTimeSec = Number(saved?.leadTimeSec);
@@ -249,6 +274,7 @@ function readAppSettings() {
     dynamicTitle: saved?.dynamicTitle !== false,
     leadTimeSec: [0, 60, 120].includes(leadTimeSec) ? leadTimeSec : 0,
     soundAlert: saved?.soundAlert === true,
+    timeZone: isValidTimeZone(saved?.timeZone) ? saved.timeZone : "auto",
   };
 }
 
@@ -259,7 +285,53 @@ function saveAppSettings() {
   });
 }
 
+function updateTimeZoneFormatters() {
+  const timeZone = appSettings.timeZone !== "auto" ? appSettings.timeZone : undefined;
+  localTimeFormatter = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+    ...(timeZone ? { timeZone } : {}),
+  });
+  longTimeZoneFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZoneName: "long",
+    ...(timeZone ? { timeZone } : {}),
+  });
+}
+
+function populateTimeZoneSelect() {
+  if (!timeZoneSelect) return;
+
+  const detectedZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const autoOption = timeZoneSelect.querySelector('option[value="auto"]');
+  if (autoOption) {
+    autoOption.textContent = detectedZone
+      ? `Detected (${detectedZone.replaceAll("_", " ")})`
+      : "Detected (automatic)";
+  }
+
+  const supported = typeof Intl.supportedValuesOf === "function"
+    ? Intl.supportedValuesOf("timeZone")
+    : FALLBACK_TIME_ZONES;
+  const zones = [...new Set(["UTC", ...supported])];
+  if (appSettings.timeZone !== "auto" && !zones.includes(appSettings.timeZone)) {
+    zones.push(appSettings.timeZone);
+  }
+
+  const fragment = document.createDocumentFragment();
+  for (const zone of zones) {
+    const option = document.createElement("option");
+    option.value = zone;
+    option.textContent = zone.replaceAll("_", " ");
+    fragment.append(option);
+  }
+  timeZoneSelect.append(fragment);
+  timeZoneSelect.value = appSettings.timeZone;
+}
+
 const appSettings = readAppSettings();
+updateTimeZoneFormatters();
+populateTimeZoneSelect();
 if (dynamicTitleInput) {
   dynamicTitleInput.checked = appSettings.dynamicTitle;
 }
@@ -541,7 +613,23 @@ function formatCountdown(milliseconds) {
 }
 
 function formatLocalTime(epochMs) {
-  return LOCAL_TIME_FORMATTER.format(new Date(epochMs));
+  const date = new Date(epochMs);
+  const parts = localTimeFormatter.formatToParts(date);
+  const tzPart = parts.find((part) => part.type === "timeZoneName");
+
+  if (tzPart && /^(?:GMT|UTC)[+-]/.test(tzPart.value)) {
+    const longName = longTimeZoneFormatter.formatToParts(date)
+      .find((part) => part.type === "timeZoneName")
+      ?.value;
+    if (longName && !/^(?:GMT|UTC)[+-]/i.test(longName)) {
+      const abbr = longName.match(/\b[A-Z]/g)?.join("");
+      if (abbr && abbr.length >= 2) {
+        tzPart.value = abbr;
+      }
+    }
+  }
+
+  return parts.map((part) => part.value).join("");
 }
 
 function updateDocumentTitle(now = getCurrentTime()) {
@@ -1137,6 +1225,20 @@ if (soundAlertInput) {
     if (appSettings.soundAlert) {
       playNotificationChime();
     }
+  });
+}
+
+if (timeZoneSelect) {
+  timeZoneSelect.addEventListener("change", () => {
+    const selected = timeZoneSelect.value;
+    appSettings.timeZone = isValidTimeZone(selected) ? selected : "auto";
+    saveAppSettings();
+    updateTimeZoneFormatters();
+    const now = getCurrentTime();
+    for (const runtime of runtimesByPanelId.values()) {
+      renderModeRotation(runtime, now);
+    }
+    renderOverview(now);
   });
 }
 
