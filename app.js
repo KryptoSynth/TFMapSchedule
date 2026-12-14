@@ -205,9 +205,9 @@ function isOverviewActive() {
 
 function getSelectedPanelId() {
   const hashId = window.location.hash.slice(1);
-  if (hashId === OVERVIEW_PANEL_ID && overviewPanel) return OVERVIEW_PANEL_ID;
   if (hashId === SETTINGS_PANEL_ID && settingsPanel) return SETTINGS_PANEL_ID;
-  return runtimesByPanelId.has(hashId) ? hashId : MODES[0]?.panelId;
+  if (runtimesByPanelId.has(hashId)) return hashId;
+  return overviewPanel ? OVERVIEW_PANEL_ID : MODES[0]?.panelId;
 }
 
 function readStorage(key) {
@@ -887,7 +887,6 @@ function createOverviewPanelElement() {
   panel.id = OVERVIEW_PANEL_ID;
   panel.dataset.tabPanel = OVERVIEW_PANEL_ID;
   panel.setAttribute("aria-label", "All modes overview");
-  panel.hidden = true;
 
   const grid = document.createElement("div");
   grid.className = "overview-grid";
@@ -905,7 +904,6 @@ function createOverviewPanelElement() {
     const image = document.createElement("img");
     image.alt = "";
     image.decoding = "async";
-    image.loading = "lazy";
     picture.append(jxlSource, image);
     thumbnail.append(picture);
 
@@ -998,24 +996,24 @@ function buildModeShell() {
   const navFragment = document.createDocumentFragment();
   const panelFragment = document.createDocumentFragment();
 
-  MODES.forEach((mode, index) => {
-    const link = document.createElement("a");
-    link.className = "mode-link";
-    link.href = `#${mode.panelId}`;
-    link.textContent = mode.navLabel;
-    if (index === 0) link.setAttribute("aria-current", "page");
-    navFragment.append(link);
-
-    panelFragment.append(createModePanelElement(mode, index === 0));
-  });
-
   overviewPanel = createOverviewPanelElement();
   panelFragment.append(overviewPanel);
   const overviewLink = document.createElement("a");
   overviewLink.className = "mode-link";
   overviewLink.href = `#${OVERVIEW_PANEL_ID}`;
   overviewLink.textContent = "Overview";
+  overviewLink.setAttribute("aria-current", "page");
   navFragment.append(overviewLink);
+
+  MODES.forEach((mode) => {
+    const link = document.createElement("a");
+    link.className = "mode-link";
+    link.href = `#${mode.panelId}`;
+    link.textContent = mode.navLabel;
+    navFragment.append(link);
+
+    panelFragment.append(createModePanelElement(mode, false));
+  });
 
   if (settingsPanel) {
     const settingsLink = document.createElement("a");
