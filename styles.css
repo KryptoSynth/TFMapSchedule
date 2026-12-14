@@ -301,6 +301,94 @@ progress::-moz-progress-bar {
   gap: 12px;
 }
 
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 14px;
+}
+
+.overview-card {
+  --map-color: #55b7ff;
+  --next-map-color: #e9ff68;
+  position: relative;
+  min-height: 158px;
+  padding: 16px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--map-color);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.overview-card::before {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(105deg,
+      rgb(12 17 23 / 92%) 0%,
+      rgb(12 17 23 / 74%) 55%,
+      rgb(12 17 23 / 38%) 100%);
+  content: "";
+}
+
+.overview-card > :not(.map-thumbnail) {
+  position: relative;
+  z-index: 2;
+}
+
+.overview-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.overview-card-heading {
+  min-width: 0;
+}
+
+.overview-card-map {
+  margin: 2px 0 0;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 850;
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+
+.overview-card-timer {
+  flex: none;
+  color: var(--accent);
+  font-size: clamp(28px, 3.2vw, 36px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+  line-height: 1;
+}
+
+.overview-card-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.overview-card-next {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-card progress {
+  margin: 0;
+}
+
 .map-card {
   --map-color: #55b7ff;
   position: relative;
@@ -610,6 +698,10 @@ progress::-moz-progress-bar {
   .mode-link:hover {
     background: #242d38;
     color: var(--text);
+  }
+
+  .overview-card:hover {
+    border-color: var(--map-color);
   }
 
   .notification-button:hover:not(:disabled) {

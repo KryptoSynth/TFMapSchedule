@@ -142,6 +142,7 @@ async function synchronizeClock({ force = false } = {}) {
       }
 
       if (activeRuntime) renderModeRotation(activeRuntime, now);
+      else if (isOverviewActive()) renderOverview(now);
 
       return true;
     } catch (error) {
@@ -168,6 +169,7 @@ const MODES = SCHEDULE_DATA.modes
   }))
   .filter((mode) => mode.maps.length > 0 && mode.defaultDurationMs > 0);
 
+const OVERVIEW_PANEL_ID = "overview";
 const SETTINGS_PANEL_ID = "settings";
 const DEFAULT_ACCENT_COLOR = "#e9ff68";
 const DEFAULT_DOCUMENT_TITLE = document.title;
@@ -184,10 +186,17 @@ const dynamicTitleInput = settingsPanel?.querySelector('[data-setting="dynamic-t
 let modePanels = [];
 let modeLinks = [];
 const runtimesByPanelId = new Map();
+const overviewCardsByModeId = new Map();
+let overviewPanel = null;
 let activeRuntime = null;
+
+function isOverviewActive() {
+  return getSelectedPanelId() === OVERVIEW_PANEL_ID;
+}
 
 function getSelectedPanelId() {
   const hashId = window.location.hash.slice(1);
+  if (hashId === OVERVIEW_PANEL_ID && overviewPanel) return OVERVIEW_PANEL_ID;
   if (hashId === SETTINGS_PANEL_ID && settingsPanel) return SETTINGS_PANEL_ID;
   return runtimesByPanelId.has(hashId) ? hashId : MODES[0]?.panelId;
 }
@@ -474,6 +483,10 @@ function updateDocumentTitle(now = getCurrentTime()) {
   }
 
   const selectedPanelId = getSelectedPanelId();
+  if (selectedPanelId === OVERVIEW_PANEL_ID) {
+    document.title = `Overview · ${DEFAULT_DOCUMENT_TITLE}`;
+    return;
+  }
   if (selectedPanelId === SETTINGS_PANEL_ID) {
     document.title = `Settings · ${DEFAULT_DOCUMENT_TITLE}`;
     return;
@@ -789,6 +802,119 @@ function createModePanelElement(mode, isFirst) {
   return panel;
 }
 
+function createOverviewPanelElement() {
+  const panel = document.createElement("section");
+  panel.className = "mode-panel overview-panel";
+  panel.id = OVERVIEW_PANEL_ID;
+  panel.dataset.tabPanel = OVERVIEW_PANEL_ID;
+  panel.setAttribute("aria-label", "All modes overview");
+  panel.hidden = true;
+
+  const grid = document.createElement("div");
+  grid.className = "overview-grid";
+
+  for (const mode of MODES) {
+    const card = document.createElement("a");
+    card.className = "overview-card";
+    card.href = `#${mode.panelId}`;
+
+    const thumbnail = document.createElement("span");
+    thumbnail.className = "map-thumbnail";
+    const picture = document.createElement("picture");
+    const jxlSource = document.createElement("source");
+    jxlSource.type = "image/jxl";
+    const image = document.createElement("img");
+    image.alt = "";
+    image.decoding = "async";
+    image.loading = "lazy";
+    picture.append(jxlSource, image);
+    thumbnail.append(picture);
+
+    const top = document.createElement("div");
+    top.className = "overview-card-top";
+
+    const heading = document.createElement("div");
+    heading.className = "overview-card-heading";
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "eyebrow";
+    eyebrow.textContent = mode.navLabel;
+    const currentName = document.createElement("h2");
+    currentName.className = "overview-card-map";
+    currentName.textContent = "Loading…";
+    heading.append(eyebrow, currentName);
+
+    const timer = document.createElement("div");
+    timer.className = "overview-card-timer";
+    timer.textContent = "--:--";
+    top.append(heading, timer);
+
+    const footer = document.createElement("div");
+    footer.className = "overview-card-footer";
+    const nextText = document.createElement("p");
+    nextText.className = "overview-card-next";
+    nextText.textContent = "Next: —";
+    const progress = document.createElement("progress");
+    progress.max = 100;
+    progress.value = 0;
+    progress.setAttribute("aria-label", `${mode.name} map rotation progress`);
+    footer.append(nextText, progress);
+
+    card.append(thumbnail, top, footer);
+    grid.append(card);
+
+    overviewCardsByModeId.set(mode.id, {
+      card,
+      jxlSource,
+      image,
+      currentName,
+      timer,
+      nextText,
+      progress,
+      renderedMapId: null,
+    });
+  }
+
+  panel.append(grid);
+  return panel;
+}
+
+function renderOverview(now = getCurrentTime()) {
+  for (const runtime of runtimesByPanelId.values()) {
+    const refs = overviewCardsByModeId.get(runtime.mode.id);
+    if (!refs) continue;
+
+    const rotation = getRotation(runtime, now);
+    const maps = runtime.mode.maps;
+    const currentMap = maps[rotation.currentIndex];
+    const nextMap = maps[(rotation.currentIndex + 1) % maps.length];
+
+    if (refs.renderedMapId !== currentMap.id) {
+      refs.renderedMapId = currentMap.id;
+      refs.currentName.textContent = currentMap.name;
+      refs.card.style.setProperty("--map-color", currentMap.color);
+      refs.card.style.setProperty("--next-map-color", nextMap.color);
+      refs.progress.style.setProperty("--current-map-color", currentMap.color);
+      refs.progress.style.setProperty("--next-map-color", nextMap.color);
+      refs.jxlSource.srcset = `./assets/maps/${currentMap.id}-thumb.jxl`;
+      refs.image.src = `./assets/maps/${currentMap.id}-thumb.webp`;
+      refs.image.removeAttribute("loading");
+    }
+
+    const countdown = formatCountdown(rotation.remainingMs);
+    if (refs.timer.textContent !== countdown) {
+      refs.timer.textContent = countdown;
+    }
+
+    const nextLine = `Next: ${nextMap.name} · ${formatLocalTime(now + rotation.remainingMs)}`;
+    if (refs.nextText.textContent !== nextLine) {
+      refs.nextText.textContent = nextLine;
+    }
+    refs.progress.value = rotation.progress;
+  }
+
+  updateDocumentTitle(now);
+}
+
 function buildModeShell() {
   const navFragment = document.createDocumentFragment();
   const panelFragment = document.createDocumentFragment();
@@ -804,6 +930,14 @@ function buildModeShell() {
     panelFragment.append(createModePanelElement(mode, index === 0));
   });
 
+  overviewPanel = createOverviewPanelElement();
+  panelFragment.append(overviewPanel);
+  const overviewLink = document.createElement("a");
+  overviewLink.className = "mode-link";
+  overviewLink.href = `#${OVERVIEW_PANEL_ID}`;
+  overviewLink.textContent = "Overview";
+  navFragment.append(overviewLink);
+
   if (settingsPanel) {
     const settingsLink = document.createElement("a");
     settingsLink.className = "mode-link";
@@ -817,6 +951,7 @@ function buildModeShell() {
   modeLinks = [...modeNav.querySelectorAll(".mode-link")];
   modePanels = [
     ...modePanelsContainer.querySelectorAll("[data-mode-panel]"),
+    overviewPanel,
     ...(settingsPanel ? [settingsPanel] : []),
   ];
 }
@@ -885,7 +1020,11 @@ function showSelectedMode() {
     }
   } else {
     document.documentElement.style.setProperty("--accent", DEFAULT_ACCENT_COLOR);
-    updateDocumentTitle();
+    if (selectedPanelId === OVERVIEW_PANEL_ID) {
+      renderOverview();
+    } else {
+      updateDocumentTitle();
+    }
   }
 }
 
@@ -949,6 +1088,7 @@ document.addEventListener("visibilitychange", () => {
     }
 
     if (activeRuntime) renderModeRotation(activeRuntime, now);
+    else if (isOverviewActive()) renderOverview(now);
     scheduleNextTick(now);
   });
 });
@@ -1005,9 +1145,17 @@ function scheduleNextTick(now = getCurrentTime()) {
     return;
   }
 
-  const delayMs = activeRuntime
-    ? Math.max(100, (getRotation(activeRuntime, now).remainingMs % 1000) || 1000)
-    : 1000;
+  let delayMs = 1000;
+  if (activeRuntime) {
+    delayMs = Math.max(100, (getRotation(activeRuntime, now).remainingMs % 1000) || 1000);
+  } else if (isOverviewActive()) {
+    let minSubSecond = 1000;
+    for (const runtime of runtimesByPanelId.values()) {
+      const rem = (getRotation(runtime, now).remainingMs % 1000) || 1000;
+      if (rem < minSubSecond) minSubSecond = rem;
+    }
+    delayMs = Math.max(100, minSubSecond);
+  }
   tickTimeoutId = window.setTimeout(runTick, delayMs);
 }
 
@@ -1026,7 +1174,10 @@ function runTick() {
   for (const runtime of runtimesByPanelId.values()) {
     checkRotationNotifications(runtime, now);
   }
-  if (!document.hidden && activeRuntime) renderModeRotation(activeRuntime, now);
+  if (!document.hidden) {
+    if (activeRuntime) renderModeRotation(activeRuntime, now);
+    else if (isOverviewActive()) renderOverview(now);
+  }
   scheduleNextTick(now);
 }
 
