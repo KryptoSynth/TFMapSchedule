@@ -303,20 +303,20 @@ progress::-moz-progress-bar {
 
 .overview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
 }
 
 .overview-card {
   --map-color: #55b7ff;
   --next-map-color: #e9ff68;
   position: relative;
-  min-height: 158px;
-  padding: 16px 18px 14px;
+  min-height: 240px;
+  padding: 22px 24px 20px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 18px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-left: 5px solid var(--map-color);
@@ -353,9 +353,15 @@ progress::-moz-progress-bar {
   min-width: 0;
 }
 
+.overview-card-heading .eyebrow {
+  letter-spacing: 0.02em;
+  font-style: italic;
+  font-size: clamp(18px, 1.6vw, 22px);
+}
+
 .overview-card-map {
   margin: 2px 0 0;
-  font-size: clamp(26px, 3vw, 34px);
+  font-size: clamp(30px, 3.4vw, 44px);
   font-weight: 850;
   font-style: italic;
   text-transform: uppercase;
@@ -365,7 +371,7 @@ progress::-moz-progress-bar {
 .overview-card-timer {
   flex: none;
   color: var(--accent);
-  font-size: clamp(28px, 3.2vw, 36px);
+  font-size: clamp(32px, 3.6vw, 46px);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.03em;
@@ -375,13 +381,13 @@ progress::-moz-progress-bar {
 .overview-card-footer {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .overview-card-next {
   margin: 0;
   color: var(--muted);
-  font-size: 16px;
+  font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -797,6 +803,10 @@ progress::-moz-progress-bar {
 
   .map-card {
     padding: 5px 8px;
+  }
+
+  .overview-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .map-card-copy {
