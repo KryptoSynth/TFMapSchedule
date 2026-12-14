@@ -19,11 +19,26 @@
       <a class="brand" aria-label="THE FINALS Map Schedule home">
         <h1>THE FINALS Map Schedule</h1>
       </a>
-      <nav class="mode-nav" aria-label="Game modes" data-mode-nav></nav>
+      <nav class="mode-nav" aria-label="Primary" data-mode-nav></nav>
     </header>
 
     <main id="top" class="page-shell">
       <div data-mode-panels></div>
+
+      <section id="settings" class="mode-panel settings-view" data-tab-panel="settings" aria-labelledby="settings-heading" hidden>
+        <section class="settings-card">
+          <p class="eyebrow">PREFERENCES</p>
+          <h2 id="settings-heading">Settings</h2>
+          <div class="settings-row">
+            <div class="settings-row-copy">
+              <h3>Notifications</h3>
+              <p class="settings-description">Send a test browser notification to verify permissions and service-worker delivery.</p>
+            </div>
+            <button type="button" class="action-button" data-action="test-notification">Test notification</button>
+          </div>
+          <p class="status-message" data-settings-status role="status" aria-live="polite"></p>
+        </section>
+      </section>
 
       <details class="settings-panel credits-panel">
         <summary>Credits &amp; References</summary>

@@ -521,6 +521,62 @@ progress::-moz-progress-bar {
   color: var(--accent);
 }
 
+.settings-card {
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.settings-card h2 {
+  margin: 2px 0 16px;
+  font-size: clamp(32px, 4.5vw, 38px);
+  font-style: italic;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+
+.settings-row {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-raised);
+}
+
+.settings-row-copy h3 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 750;
+}
+
+.settings-description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.action-button {
+  flex: none;
+  padding: 9px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, #111720);
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.action-button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
 .page-footer {
   margin-top: 16px;
   padding-top: 10px;
@@ -544,6 +600,11 @@ progress::-moz-progress-bar {
     background: #303a47;
     color: var(--text);
   }
+
+  .action-button:hover:not(:disabled) {
+    background: var(--accent);
+    color: #171b12;
+  }
 }
 
 .mode-link:active {
@@ -555,6 +616,11 @@ progress::-moz-progress-bar {
   border-color: #657181;
   background: #303a47;
   color: var(--text);
+}
+
+.action-button:active:not(:disabled) {
+  background: var(--accent);
+  color: #171b12;
 }
 
 @media (max-width: 620px) {
@@ -623,6 +689,19 @@ progress::-moz-progress-bar {
     width: 38px;
     height: 38px;
     min-height: 38px;
+  }
+
+  .settings-card {
+    padding: 16px;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .action-button {
+    width: 100%;
   }
 
   .page-footer {

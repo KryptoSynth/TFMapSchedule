@@ -165,8 +165,13 @@ const MODES = SCHEDULE_DATA.modes.map((spec) => ({
   maps: spec.mapIds.map((id) => MAPS_BY_ID.get(id)).filter(Boolean),
 }));
 
+const SETTINGS_PANEL_ID = "settings";
+const DEFAULT_ACCENT_COLOR = "#e9ff68";
 const modeNav = document.querySelector("[data-mode-nav]");
 const modePanelsContainer = document.querySelector("[data-mode-panels]");
+const settingsPanel = document.getElementById(SETTINGS_PANEL_ID);
+const settingsStatusElement = settingsPanel?.querySelector("[data-settings-status]") ?? null;
+const testNotificationButton = settingsPanel?.querySelector('[data-action="test-notification"]') ?? null;
 let modePanels = [];
 let modeLinks = [];
 const runtimesByPanelId = new Map();
@@ -174,6 +179,7 @@ let activeRuntime = null;
 
 function getSelectedPanelId() {
   const hashId = window.location.hash.slice(1);
+  if (hashId === SETTINGS_PANEL_ID && settingsPanel) return SETTINGS_PANEL_ID;
   return runtimesByPanelId.has(hashId) ? hashId : MODES[0]?.panelId;
 }
 
@@ -209,8 +215,12 @@ function saveModeNotifications(runtime) {
   });
 }
 
+function setStatusMessage(element, message = "") {
+  if (element) element.textContent = message;
+}
+
 function setStatus(runtime, message = "") {
-  if (runtime.elements.status) runtime.elements.status.textContent = message;
+  setStatusMessage(runtime.elements.status, message);
 }
 
 function makeNotificationButton(map) {
@@ -255,6 +265,41 @@ function syncNotificationButton(button, map, enabled) {
     : `Notify when ${map.name} becomes active`;
 }
 
+async function ensureNotificationRegistration(statusElement) {
+  if (!("Notification" in window)) {
+    setStatusMessage(statusElement, "The Notification API is not supported by this browser.");
+    return null;
+  }
+
+  if (!("serviceWorker" in navigator)) {
+    setStatusMessage(statusElement, "Service-worker notifications are not supported by this browser.");
+    return null;
+  }
+
+  let permission = window.Notification.permission;
+
+  if (permission === "default") {
+    permission = await window.Notification.requestPermission();
+  }
+
+  if (permission !== "granted") {
+    setStatusMessage(
+      statusElement,
+      permission === "denied"
+        ? "Notifications are blocked. Allow them in your browser's site settings."
+        : "Notification permission was not granted.",
+    );
+    return null;
+  }
+
+  const registration = await getServiceWorkerRegistration();
+  if (!registration.showNotification) {
+    throw new Error("Service-worker notifications are unavailable.");
+  }
+
+  return registration;
+}
+
 async function toggleMapNotification(runtime, map, button) {
   if (runtime.notificationMapIds.has(map.id)) {
     runtime.notificationMapIds.delete(map.id);
@@ -268,39 +313,11 @@ async function toggleMapNotification(runtime, map, button) {
     return;
   }
 
-  if (!("Notification" in window)) {
-    setStatus(runtime, "The Notification API is not supported by this browser.");
-    return;
-  }
-
-  if (!("serviceWorker" in navigator)) {
-    setStatus(runtime, "Service-worker notifications are not supported by this browser.");
-    return;
-  }
-
   button.disabled = true;
 
   try {
-    let permission = window.Notification.permission;
-
-    if (permission === "default") {
-      permission = await window.Notification.requestPermission();
-    }
-
-    if (permission !== "granted") {
-      setStatus(
-        runtime,
-        permission === "denied"
-          ? "Notifications are blocked. Allow them in your browser's site settings."
-          : "Notification permission was not granted.",
-      );
-      return;
-    }
-
-    const registration = await getServiceWorkerRegistration();
-    if (!registration.showNotification) {
-      throw new Error("Service-worker notifications are unavailable.");
-    }
+    const registration = await ensureNotificationRegistration(runtime.elements.status);
+    if (!registration) return;
 
     runtime.notificationMapIds.add(map.id);
     syncNotificationButton(button, map, true);
@@ -312,6 +329,33 @@ async function toggleMapNotification(runtime, map, button) {
     }
   } catch {
     setStatus(runtime, "Could not enable service-worker notifications. Check site permissions and reload.");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function sendTestNotification(button) {
+  button.disabled = true;
+
+  try {
+    const registration = await ensureNotificationRegistration(settingsStatusElement);
+    if (!registration) return;
+
+    await registration.showNotification("THE FINALS map rotation", {
+      body: "Test notification: browser notifications are working.",
+      icon: new URL("./favicon.svg", registration.scope).href,
+      tag: "the-finals-test-notification",
+      data: {
+        url: new URL(`#${SETTINGS_PANEL_ID}`, registration.scope).href,
+      },
+    });
+
+    setStatusMessage(settingsStatusElement, "Test notification sent.");
+  } catch {
+    setStatusMessage(
+      settingsStatusElement,
+      "Could not send the test notification. Check site permissions and reload.",
+    );
   } finally {
     button.disabled = false;
   }
@@ -694,10 +738,21 @@ function buildModeShell() {
     panelFragment.append(createModePanelElement(mode, index === 0));
   });
 
+  if (settingsPanel) {
+    const settingsLink = document.createElement("a");
+    settingsLink.className = "mode-link";
+    settingsLink.href = `#${SETTINGS_PANEL_ID}`;
+    settingsLink.textContent = "Settings";
+    navFragment.append(settingsLink);
+  }
+
   modeNav.replaceChildren(navFragment);
   modePanelsContainer.replaceChildren(panelFragment);
   modeLinks = [...modeNav.querySelectorAll(".mode-link")];
-  modePanels = [...modePanelsContainer.querySelectorAll("[data-mode-panel]")];
+  modePanels = [
+    ...modePanelsContainer.querySelectorAll("[data-mode-panel]"),
+    ...(settingsPanel ? [settingsPanel] : []),
+  ];
 }
 
 function createModeRuntime(mode, isInitialActive = false) {
@@ -762,7 +817,15 @@ function showSelectedMode() {
     if (activeRuntime.currentMapColor) {
       document.documentElement.style.setProperty("--accent", activeRuntime.currentMapColor);
     }
+  } else {
+    document.documentElement.style.setProperty("--accent", DEFAULT_ACCENT_COLOR);
   }
+}
+
+if (testNotificationButton) {
+  testNotificationButton.addEventListener("click", () => {
+    void sendTestNotification(testNotificationButton);
+  });
 }
 
 buildModeShell();
