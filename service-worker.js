@@ -56,6 +56,19 @@ self.addEventListener("notificationclick", (event) => {
         return;
       }
 
+      if (
+        clientUrl.origin === targetUrl.origin &&
+        clientUrl.pathname === targetUrl.pathname &&
+        clientUrl.search === targetUrl.search
+      ) {
+        client.postMessage({
+          type: "navigate-hash",
+          hash: targetUrl.hash,
+        });
+        await client.focus();
+        return;
+      }
+
       try {
         const navigatedClient = await client.navigate(targetUrl.href);
         await (navigatedClient || client).focus();

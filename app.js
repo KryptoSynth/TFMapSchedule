@@ -7,6 +7,7 @@ const CLOCK_SYNC_INTERVAL_MS = 60 * 60_000;
 const CLOCK_SYNC_SAMPLE_COUNT = 3;
 const CLOCK_SYNC_TIMEOUT_MS = 8_000;
 const HERO_PRELOAD_LEAD_MS = 15_000;
+const STALE_NOTIFICATION_GRACE_MS = 60_000;
 
 let serviceWorkerRegistrationPromise;
 let synchronizedClock = null;
@@ -154,16 +155,18 @@ async function synchronizeClock({ force = false } = {}) {
   return clockSyncPromise;
 }
 
-const MODES = SCHEDULE_DATA.modes.map((spec) => ({
-  id: spec.id,
-  panelId: spec.panelId,
-  name: spec.name,
-  navLabel: spec.navLabel || spec.name,
-  defaultDurationMs: spec.defaultDurationMin * 60_000,
-  defaultAnchorMs: spec.defaultAnchorMs,
-  defaultMapIndex: spec.defaultMapIndex ?? 0,
-  maps: spec.mapIds.map((id) => MAPS_BY_ID.get(id)).filter(Boolean),
-}));
+const MODES = SCHEDULE_DATA.modes
+  .map((spec) => ({
+    id: spec.id,
+    panelId: spec.panelId,
+    name: spec.name,
+    navLabel: spec.navLabel || spec.name,
+    defaultDurationMs: spec.defaultDurationMin * 60_000,
+    defaultAnchorMs: spec.defaultAnchorMs,
+    defaultMapIndex: spec.defaultMapIndex ?? 0,
+    maps: spec.mapIds.map((id) => MAPS_BY_ID.get(id)).filter(Boolean),
+  }))
+  .filter((mode) => mode.maps.length > 0 && mode.defaultDurationMs > 0);
 
 const SETTINGS_PANEL_ID = "settings";
 const DEFAULT_ACCENT_COLOR = "#e9ff68";
@@ -387,6 +390,8 @@ function checkRotationNotifications(runtime, now = getCurrentTime()) {
   if (rotation.slot === runtime.lastNotificationSlot) return;
 
   runtime.lastNotificationSlot = rotation.slot;
+  if (rotation.elapsedInSlotMs > STALE_NOTIFICATION_GRACE_MS) return;
+
   void notifyMapActive(runtime, runtime.mode.maps[rotation.currentIndex], rotation.slot);
 }
 
@@ -395,16 +400,17 @@ function positiveModulo(value, length) {
 }
 
 function getRotation(runtime, now = getCurrentTime()) {
-  const { defaultAnchorMs, defaultMapIndex, defaultDurationMs } = runtime.mode;
+  const { defaultAnchorMs, defaultMapIndex, defaultDurationMs, maps } = runtime.mode;
   const elapsedMs = now - defaultAnchorMs;
   const slot = Math.floor(elapsedMs / defaultDurationMs);
   const elapsedInSlotMs = positiveModulo(elapsedMs, defaultDurationMs);
   const remainingMs = defaultDurationMs - elapsedInSlotMs;
-  const currentIndex = positiveModulo(defaultMapIndex + slot, runtime.mode.maps.length);
+  const currentIndex = positiveModulo(defaultMapIndex + slot, maps.length);
 
   return {
     currentIndex,
     slot,
+    elapsedInSlotMs,
     remainingMs,
     durationMs: defaultDurationMs,
     progress: (elapsedInSlotMs / defaultDurationMs) * 100,
@@ -847,6 +853,17 @@ if (
 }
 
 window.addEventListener("hashchange", showSelectedMode);
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data?.type !== "navigate-hash") return;
+    const nextHash = typeof event.data.hash === "string" ? event.data.hash : "";
+    if (nextHash && window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    } else {
+      showSelectedMode();
+    }
+  });
+}
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     scheduleNextTick();
