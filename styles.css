@@ -547,6 +547,23 @@ progress::-moz-progress-bar {
   background: var(--panel-raised);
 }
 
+.settings-row + .settings-row {
+  margin-top: 10px;
+}
+
+.settings-view .credits-panel {
+  margin-top: 14px;
+}
+
+.toggle-input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .settings-row-copy h3 {
   margin: 0 0 4px;
   font-size: 20px;

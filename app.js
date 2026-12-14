@@ -170,11 +170,17 @@ const MODES = SCHEDULE_DATA.modes
 
 const SETTINGS_PANEL_ID = "settings";
 const DEFAULT_ACCENT_COLOR = "#e9ff68";
+const DEFAULT_DOCUMENT_TITLE = document.title;
+const LOCAL_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+});
 const modeNav = document.querySelector("[data-mode-nav]");
 const modePanelsContainer = document.querySelector("[data-mode-panels]");
 const settingsPanel = document.getElementById(SETTINGS_PANEL_ID);
 const settingsStatusElement = settingsPanel?.querySelector("[data-settings-status]") ?? null;
 const testNotificationButton = settingsPanel?.querySelector('[data-action="test-notification"]') ?? null;
+const dynamicTitleInput = settingsPanel?.querySelector('[data-setting="dynamic-title"]') ?? null;
 let modePanels = [];
 let modeLinks = [];
 const runtimesByPanelId = new Map();
@@ -216,6 +222,25 @@ function saveModeNotifications(runtime) {
     version: 1,
     mapIds: [...runtime.notificationMapIds],
   });
+}
+
+function readAppSettings() {
+  const saved = readStorage(`${STORAGE_KEY}:settings`);
+  return {
+    dynamicTitle: saved?.dynamicTitle !== false,
+  };
+}
+
+function saveAppSettings() {
+  return writeStorage(`${STORAGE_KEY}:settings`, {
+    version: 1,
+    ...appSettings,
+  });
+}
+
+const appSettings = readAppSettings();
+if (dynamicTitleInput) {
+  dynamicTitleInput.checked = appSettings.dynamicTitle;
 }
 
 function setStatusMessage(element, message = "") {
@@ -427,6 +452,36 @@ function formatCountdown(milliseconds) {
   return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${two(minutes)}:${two(seconds)}`;
 }
 
+function formatLocalTime(epochMs) {
+  return LOCAL_TIME_FORMATTER.format(new Date(epochMs));
+}
+
+function updateDocumentTitle(now = getCurrentTime()) {
+  if (!appSettings.dynamicTitle) {
+    if (document.title !== DEFAULT_DOCUMENT_TITLE) {
+      document.title = DEFAULT_DOCUMENT_TITLE;
+    }
+    return;
+  }
+
+  if (activeRuntime) {
+    const rotation = getRotation(activeRuntime, now);
+    const currentMap = activeRuntime.mode.maps[rotation.currentIndex];
+    if (currentMap) {
+      document.title = `${formatCountdown(rotation.remainingMs)} ${currentMap.name} · ${activeRuntime.mode.name}`;
+      return;
+    }
+  }
+
+  const selectedPanelId = getSelectedPanelId();
+  if (selectedPanelId === SETTINGS_PANEL_ID) {
+    document.title = `Settings · ${DEFAULT_DOCUMENT_TITLE}`;
+    return;
+  }
+
+  document.title = DEFAULT_DOCUMENT_TITLE;
+}
+
 function setHeroImageSource(image, map) {
   const basePath = `./assets/maps/${map.id}`;
   image.previousElementSibling.srcset = `${basePath}.jxl`;
@@ -610,13 +665,18 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
     const timeToTurn = isCurrent
       ? rotation.remainingMs
       : rotation.remainingMs + (distance - 1) * rotation.durationMs;
+    const localTimeText = formatLocalTime(now + timeToTurn);
 
     const countdownText = isCurrent
-      ? `Active for ${formatCountdown(timeToTurn)}`
-      : `Active in ${formatCountdown(timeToTurn)}`;
+      ? `Active until ${localTimeText} · ${formatCountdown(timeToTurn)}`
+      : `Active in ${formatCountdown(timeToTurn)} · ${localTimeText}`;
     if (mapEntries[i].countdown.textContent !== countdownText) {
       mapEntries[i].countdown.textContent = countdownText;
     }
+  }
+
+  if (runtime === activeRuntime) {
+    updateDocumentTitle(now);
   }
 }
 
@@ -825,12 +885,21 @@ function showSelectedMode() {
     }
   } else {
     document.documentElement.style.setProperty("--accent", DEFAULT_ACCENT_COLOR);
+    updateDocumentTitle();
   }
 }
 
 if (testNotificationButton) {
   testNotificationButton.addEventListener("click", () => {
     void sendTestNotification(testNotificationButton);
+  });
+}
+
+if (dynamicTitleInput) {
+  dynamicTitleInput.addEventListener("change", () => {
+    appSettings.dynamicTitle = dynamicTitleInput.checked;
+    saveAppSettings();
+    updateDocumentTitle();
   });
 }
 
