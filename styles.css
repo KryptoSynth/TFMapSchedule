@@ -652,6 +652,19 @@ progress::-moz-progress-bar {
   cursor: pointer;
 }
 
+.select-input {
+  flex: none;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .settings-row-copy h3 {
   margin: 0 0 4px;
   font-size: 20px;

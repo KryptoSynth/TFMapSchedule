@@ -38,6 +38,38 @@
           </div>
           <div class="settings-row">
             <div class="settings-row-copy">
+              <h3><label for="setting-lead-time">Notification timing</label></h3>
+              <p class="settings-description">Choose when to receive alerts for watched maps.</p>
+            </div>
+            <select id="setting-lead-time" class="select-input" data-setting="lead-time">
+              <option value="0">At map start</option>
+              <option value="60">1 minute before</option>
+              <option value="120">2 minutes before</option>
+            </select>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-copy">
+              <h3><label for="setting-sound-alert">Sound alert</label></h3>
+              <p class="settings-description">Play a subtle chime when a watched map notification triggers.</p>
+            </div>
+            <input id="setting-sound-alert" type="checkbox" class="toggle-input" data-setting="sound-alert">
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-copy">
+              <h3>Clear watched maps</h3>
+              <p class="settings-description">Disable all map notifications across every game mode.</p>
+            </div>
+            <button type="button" class="action-button" data-action="clear-notifications">Clear all</button>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-copy">
+              <h3>Clock synchronization</h3>
+              <p class="settings-description" data-clock-sync-status>Checking clock synchronization…</p>
+            </div>
+            <button type="button" class="action-button" data-action="sync-clock">Sync clock now</button>
+          </div>
+          <div class="settings-row">
+            <div class="settings-row-copy">
               <h3><label for="setting-dynamic-title">Dynamic tab title</label></h3>
               <p class="settings-description">Show the active map and countdown in the browser tab title.</p>
             </div>

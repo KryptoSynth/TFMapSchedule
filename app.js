@@ -138,15 +138,18 @@ async function synchronizeClock({ force = false } = {}) {
 
         if (isInitialSync || correctedSlot < runtime.lastNotificationSlot) {
           runtime.lastNotificationSlot = correctedSlot;
+          runtime.lastLeadNotificationSlot = correctedSlot;
         }
       }
 
       if (activeRuntime) renderModeRotation(activeRuntime, now);
       else if (isOverviewActive()) renderOverview(now);
 
+      updateClockSyncStatus(true);
       return true;
     } catch (error) {
       console.warn("Internet clock synchronization failed:", error);
+      updateClockSyncStatus(false);
       return false;
     }
   })().finally(() => {
@@ -182,7 +185,13 @@ const modePanelsContainer = document.querySelector("[data-mode-panels]");
 const settingsPanel = document.getElementById(SETTINGS_PANEL_ID);
 const settingsStatusElement = settingsPanel?.querySelector("[data-settings-status]") ?? null;
 const testNotificationButton = settingsPanel?.querySelector('[data-action="test-notification"]') ?? null;
+const clearNotificationsButton = settingsPanel?.querySelector('[data-action="clear-notifications"]') ?? null;
+const syncClockButton = settingsPanel?.querySelector('[data-action="sync-clock"]') ?? null;
+const clockSyncStatusElement = settingsPanel?.querySelector("[data-clock-sync-status]") ?? null;
 const dynamicTitleInput = settingsPanel?.querySelector('[data-setting="dynamic-title"]') ?? null;
+const leadTimeSelect = settingsPanel?.querySelector('[data-setting="lead-time"]') ?? null;
+const soundAlertInput = settingsPanel?.querySelector('[data-setting="sound-alert"]') ?? null;
+let sharedAudioContext = null;
 let modePanels = [];
 let modeLinks = [];
 const runtimesByPanelId = new Map();
@@ -235,8 +244,11 @@ function saveModeNotifications(runtime) {
 
 function readAppSettings() {
   const saved = readStorage(`${STORAGE_KEY}:settings`);
+  const leadTimeSec = Number(saved?.leadTimeSec);
   return {
     dynamicTitle: saved?.dynamicTitle !== false,
+    leadTimeSec: [0, 60, 120].includes(leadTimeSec) ? leadTimeSec : 0,
+    soundAlert: saved?.soundAlert === true,
   };
 }
 
@@ -250,6 +262,57 @@ function saveAppSettings() {
 const appSettings = readAppSettings();
 if (dynamicTitleInput) {
   dynamicTitleInput.checked = appSettings.dynamicTitle;
+}
+if (leadTimeSelect) {
+  leadTimeSelect.value = String(appSettings.leadTimeSec);
+}
+if (soundAlertInput) {
+  soundAlertInput.checked = appSettings.soundAlert;
+}
+
+function updateClockSyncStatus(synced = Boolean(synchronizedClock)) {
+  if (!clockSyncStatusElement) return;
+  if (synced && synchronizedClock) {
+    const offsetMs = Math.round(getCurrentTime() - Date.now());
+    const sign = offsetMs >= 0 ? "+" : "";
+    clockSyncStatusElement.textContent = `Synced to utctime.app (offset: ${sign}${offsetMs} ms).`;
+  } else {
+    clockSyncStatusElement.textContent = "Using local system clock (utctime.app unavailable).";
+  }
+}
+
+function playNotificationChime() {
+  if (!appSettings.soundAlert) return;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+
+  try {
+    if (!sharedAudioContext) {
+      sharedAudioContext = new AudioCtx();
+    }
+    if (sharedAudioContext.state === "suspended") {
+      void sharedAudioContext.resume();
+    }
+
+    const start = sharedAudioContext.currentTime;
+    const notes = [587.33, 880];
+    notes.forEach((freq, index) => {
+      const osc = sharedAudioContext.createOscillator();
+      const gain = sharedAudioContext.createGain();
+      const noteStart = start + index * 0.11;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, noteStart);
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.exponentialRampToValueAtTime(0.08, noteStart + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.22);
+      osc.connect(gain);
+      gain.connect(sharedAudioContext.destination);
+      osc.start(noteStart);
+      osc.stop(noteStart + 0.24);
+    });
+  } catch {
+    // Ignore audio errors when autoplay/audio context is restricted.
+  }
 }
 
 function setStatusMessage(element, message = "") {
@@ -387,6 +450,7 @@ async function sendTestNotification(button) {
       },
     });
 
+    playNotificationChime();
     setStatusMessage(settingsStatusElement, "Test notification sent.");
   } catch {
     setStatusMessage(
@@ -398,7 +462,7 @@ async function sendTestNotification(button) {
   }
 }
 
-async function notifyMapActive(runtime, map, slot = getRotation(runtime).slot) {
+async function notifyMapActive(runtime, map, slot = getRotation(runtime).slot, bodyText = null) {
   if (!map || !runtime.notificationMapIds.has(map.id)) return;
   if (!("Notification" in window) || window.Notification.permission !== "granted") return;
 
@@ -406,13 +470,14 @@ async function notifyMapActive(runtime, map, slot = getRotation(runtime).slot) {
     const registration = await getServiceWorkerRegistration();
 
     await registration.showNotification("THE FINALS map rotation", {
-      body: `${map.name} is now active in ${runtime.mode.name}.`,
+      body: bodyText || `${map.name} is now active in ${runtime.mode.name}.`,
       icon: new URL("./favicon.svg", registration.scope).href,
       tag: `the-finals-${runtime.mode.id}-${slot}`,
       data: {
         url: new URL(`#${runtime.mode.panelId}`, registration.scope).href,
       },
     });
+    playNotificationChime();
   } catch {
     setStatus(runtime, "Could not display the browser notification.");
   }
@@ -420,6 +485,20 @@ async function notifyMapActive(runtime, map, slot = getRotation(runtime).slot) {
 
 function checkRotationNotifications(runtime, now = getCurrentTime()) {
   const rotation = getRotation(runtime, now);
+  const leadMs = appSettings.leadTimeSec * 1000;
+
+  if (leadMs > 0) {
+    if (rotation.remainingMs <= leadMs && runtime.lastLeadNotificationSlot !== rotation.slot) {
+      runtime.lastLeadNotificationSlot = rotation.slot;
+      const nextMap = runtime.mode.maps[(rotation.currentIndex + 1) % runtime.mode.maps.length];
+      if (nextMap && runtime.notificationMapIds.has(nextMap.id)) {
+        const body = `${nextMap.name} starts in ${formatCountdown(rotation.remainingMs)} in ${runtime.mode.name}.`;
+        void notifyMapActive(runtime, nextMap, `lead-${rotation.slot}`, body);
+      }
+    }
+    runtime.lastNotificationSlot = rotation.slot;
+    return;
+  }
 
   if (rotation.slot === runtime.lastNotificationSlot) return;
 
@@ -993,6 +1072,7 @@ function createModeRuntime(mode, isInitialActive = false) {
   };
 
   runtime.lastNotificationSlot = getRotation(runtime).slot;
+  runtime.lastLeadNotificationSlot = runtime.lastNotificationSlot;
 
   buildMapList(runtime, isInitialActive);
   bindMapListEvents(runtime);
@@ -1039,6 +1119,64 @@ if (dynamicTitleInput) {
     appSettings.dynamicTitle = dynamicTitleInput.checked;
     saveAppSettings();
     updateDocumentTitle();
+  });
+}
+
+if (leadTimeSelect) {
+  leadTimeSelect.addEventListener("change", () => {
+    const value = Number(leadTimeSelect.value);
+    appSettings.leadTimeSec = [0, 60, 120].includes(value) ? value : 0;
+    saveAppSettings();
+    scheduleNextTick();
+    setStatusMessage(settingsStatusElement, "Notification timing updated.");
+  });
+}
+
+if (soundAlertInput) {
+  soundAlertInput.addEventListener("change", () => {
+    appSettings.soundAlert = soundAlertInput.checked;
+    saveAppSettings();
+    if (appSettings.soundAlert) {
+      playNotificationChime();
+    }
+  });
+}
+
+if (clearNotificationsButton) {
+  clearNotificationsButton.addEventListener("click", () => {
+    let clearedCount = 0;
+    for (const runtime of runtimesByPanelId.values()) {
+      if (runtime.notificationMapIds.size === 0) continue;
+      clearedCount += runtime.notificationMapIds.size;
+      runtime.notificationMapIds.clear();
+      for (const [mapId, refs] of runtime.mapElements.entries()) {
+        const map = runtime.byId.get(mapId);
+        if (map) syncNotificationButton(refs.notificationButton, map, false);
+      }
+      saveModeNotifications(runtime);
+      setStatus(runtime, "");
+    }
+    scheduleNextTick();
+    setStatusMessage(
+      settingsStatusElement,
+      clearedCount > 0 ? `Cleared ${clearedCount} watched map notification(s).` : "No watched maps to clear.",
+    );
+  });
+}
+
+if (syncClockButton) {
+  syncClockButton.addEventListener("click", async () => {
+    syncClockButton.disabled = true;
+    setStatusMessage(settingsStatusElement, "Synchronizing clock…");
+    try {
+      const ok = await synchronizeClock({ force: true });
+      setStatusMessage(
+        settingsStatusElement,
+        ok ? "Clock synchronized." : "Clock synchronization failed. Using local clock.",
+      );
+    } finally {
+      syncClockButton.disabled = false;
+    }
   });
 }
 
@@ -1125,10 +1263,12 @@ function hasAnyEnabledNotifications() {
 
 function getNextNotificationBoundaryDelayMs(now) {
   let minDelayMs = Infinity;
+  const leadMs = appSettings.leadTimeSec * 1000;
   for (const runtime of runtimesByPanelId.values()) {
     if (runtime.notificationMapIds.size === 0) continue;
     const remainingMs = getRotation(runtime, now).remainingMs;
-    if (remainingMs < minDelayMs) minDelayMs = remainingMs;
+    const targetDelayMs = leadMs > 0 && remainingMs > leadMs ? remainingMs - leadMs : remainingMs;
+    if (targetDelayMs < minDelayMs) minDelayMs = targetDelayMs;
   }
   return Number.isFinite(minDelayMs) ? minDelayMs + 50 : null;
 }
