@@ -1190,11 +1190,7 @@ for (const mode of MODES) {
   runtimesByPanelId.set(mode.panelId, runtime);
 }
 
-if (
-  hasSavedNotifications &&
-  "Notification" in window &&
-  window.Notification.permission === "granted"
-) {
+if ("serviceWorker" in navigator) {
   void getServiceWorkerRegistration().catch(() => { });
 }
 

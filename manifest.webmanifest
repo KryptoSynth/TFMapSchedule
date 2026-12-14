@@ -1,0 +1,18 @@
+{
+  "name": "THE FINALS Map Schedule",
+  "short_name": "TF Map Schedule",
+  "description": "Live map rotation tracker and notifications for THE FINALS.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#10141b",
+  "theme_color": "#10141b",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
