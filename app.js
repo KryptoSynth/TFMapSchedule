@@ -125,6 +125,7 @@ async function synchronizeClock({ force = false } = {}) {
       );
 
       const isInitialSync = synchronizedClock === null;
+      const previousNow = getCurrentTime();
 
       synchronizedClock = {
         epochMs: bestSample.epochMs,
@@ -132,9 +133,15 @@ async function synchronizeClock({ force = false } = {}) {
       };
 
       const now = getCurrentTime();
+      let clockShiftedSlot = isInitialSync;
 
       for (const runtime of runtimesByPanelId.values()) {
+        const previousSlot = getRotation(runtime, previousNow).slot;
         const correctedSlot = getRotation(runtime, now).slot;
+
+        if (correctedSlot !== previousSlot) {
+          clockShiftedSlot = true;
+        }
 
         if (isInitialSync || correctedSlot < runtime.lastNotificationSlot) {
           runtime.lastNotificationSlot = correctedSlot;
@@ -142,8 +149,9 @@ async function synchronizeClock({ force = false } = {}) {
         }
       }
 
-      if (activeRuntime) renderModeRotation(activeRuntime, now);
-      else if (isOverviewActive()) renderOverview(now);
+      if (!document.hidden) {
+        renderActiveView(now, { instant: clockShiftedSlot });
+      }
 
       updateClockSyncStatus(true);
       return true;
@@ -704,10 +712,6 @@ function createMapCard(map, eager = true) {
   picture.append(jxlSource, image);
   thumbnail.append(picture);
 
-  const stateLabel = document.createElement("span");
-  stateLabel.className = "map-state";
-  stateLabel.hidden = true;
-
   const name = document.createElement("h3");
   name.className = "map-name";
   name.textContent = map.name;
@@ -715,7 +719,7 @@ function createMapCard(map, eager = true) {
   const nameLine = document.createElement("div");
   nameLine.className = "map-name-line";
   const notificationButton = makeNotificationButton(map);
-  nameLine.append(name, stateLabel, notificationButton);
+  nameLine.append(name, notificationButton);
 
   const countdown = document.createElement("p");
   countdown.className = "map-countdown";
@@ -732,7 +736,6 @@ function createMapCard(map, eager = true) {
 
   return {
     card,
-    stateLabel,
     countdown,
     notificationButton,
   };
@@ -751,19 +754,77 @@ function buildMapList(runtime, eager = true) {
   runtime.elements.mapList.replaceChildren(fragment);
 }
 
-function updateHeroArtwork(runtime, currentMap) {
+let transitionResetFrame = 0;
+
+function runWithoutTransitions(callback) {
+  const root = document.documentElement;
+  root.classList.remove("accent-ready");
+  callback();
+  void root.offsetWidth;
+
+  window.cancelAnimationFrame(transitionResetFrame);
+  transitionResetFrame = window.requestAnimationFrame(() => {
+    transitionResetFrame = window.requestAnimationFrame(() => {
+      transitionResetFrame = 0;
+      root.classList.add("accent-ready");
+    });
+  });
+}
+
+function renderActiveView(now = getCurrentTime(), { instant = false } = {}) {
+  const render = () => {
+    if (activeRuntime) renderModeRotation(activeRuntime, now, { instant });
+    else if (isOverviewActive()) renderOverview(now, { instant });
+    else updateDocumentTitle(now);
+  };
+
+  if (instant) {
+    runWithoutTransitions(render);
+  } else {
+    render();
+  }
+}
+
+function scheduleEnableImageTransitions(firstImage, secondImage) {
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      firstImage.classList.add("can-transition");
+      secondImage.classList.add("can-transition");
+    });
+  });
+}
+
+function snapImageSwap(incomingImage, outgoingImage) {
+  incomingImage.classList.remove("can-transition");
+  outgoingImage.classList.remove("can-transition");
+  incomingImage.classList.add("is-visible");
+  outgoingImage.classList.remove("is-visible");
+  void incomingImage.offsetWidth;
+  scheduleEnableImageTransitions(incomingImage, outgoingImage);
+}
+
+function cancelImageLoad(image) {
+  image._loadAbort?.abort();
+  image._loadAbort = null;
+}
+
+function updateHeroArtwork(runtime, currentMap, { instant = false } = {}) {
   const { currentImage, nextImage } = runtime.elements;
 
   if (!runtime.renderedCurrentMapId) {
     currentImage.fetchPriority = runtime === activeRuntime ? "high" : "low";
     setHeroImageSource(currentImage, currentMap);
     currentImage.classList.add("is-visible");
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        currentImage.classList.add("can-transition");
-        nextImage.classList.add("can-transition");
-      });
-    });
+    scheduleEnableImageTransitions(currentImage, nextImage);
+    return;
+  }
+
+  if (instant && runtime.activeHeroImage.dataset.source === currentMap.id) {
+    const otherImage = runtime.activeHeroImage === currentImage ? nextImage : currentImage;
+    cancelImageLoad(otherImage);
+    runtime.heroImageRequest += 1;
+    runtime.activeHeroImage.classList.add("is-visible");
+    otherImage.classList.remove("is-visible");
     return;
   }
 
@@ -771,10 +832,31 @@ function updateHeroArtwork(runtime, currentMap) {
   const isAlreadyLoaded = incomingImage.dataset.source === currentMap.id
     && incomingImage.complete
     && incomingImage.naturalWidth > 0;
+  const request = ++runtime.heroImageRequest;
+
+  if (instant) {
+    cancelImageLoad(runtime.activeHeroImage);
+    cancelImageLoad(incomingImage);
+    if (isAlreadyLoaded) {
+      incomingImage.classList.add("is-visible");
+      runtime.activeHeroImage.classList.remove("is-visible");
+      runtime.activeHeroImage = incomingImage;
+      return;
+    }
+
+    currentImage.classList.remove("is-visible");
+    nextImage.classList.remove("is-visible");
+    loadAndDecodeHeroImage(incomingImage, currentMap).then(() => {
+      if (request !== runtime.heroImageRequest || runtime.renderedCurrentMapId !== currentMap.id) return;
+      snapImageSwap(incomingImage, runtime.activeHeroImage);
+      runtime.activeHeroImage = incomingImage;
+    }).catch(() => { });
+    return;
+  }
+
   const imageReady = isAlreadyLoaded
     ? incomingImage.decode().catch(() => { })
     : loadAndDecodeHeroImage(incomingImage, currentMap);
-  const request = ++runtime.heroImageRequest;
   imageReady.then(() => {
     if (request !== runtime.heroImageRequest || runtime.renderedCurrentMapId !== currentMap.id) return;
     incomingImage.classList.add("is-visible");
@@ -783,7 +865,7 @@ function updateHeroArtwork(runtime, currentMap) {
   }).catch(() => { });
 }
 
-function renderModeRotation(runtime, now = getCurrentTime()) {
+function renderModeRotation(runtime, now = getCurrentTime(), { instant = false } = {}) {
   const rotation = getRotation(runtime, now);
   const maps = runtime.mode.maps;
   const currentMap = maps[rotation.currentIndex];
@@ -794,14 +876,11 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
     if (previous) {
       previous.card.classList.remove("is-current");
       previous.card.removeAttribute("aria-current");
-      previous.stateLabel.hidden = true;
     }
 
     const current = runtime.mapElements.get(currentMap.id);
     current.card.classList.add("is-current");
     current.card.setAttribute("aria-current", "true");
-    current.stateLabel.hidden = false;
-    current.stateLabel.textContent = "NOW";
 
     runtime.elements.currentName.textContent = currentMap.name;
     runtime.elements.art.style.setProperty("--map-color", currentMap.color);
@@ -809,13 +888,15 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
     runtime.elements.progress.style.setProperty("--current-map-color", currentMap.color);
     runtime.elements.nextName.textContent = nextMap.name;
 
-    updateHeroArtwork(runtime, currentMap);
+    updateHeroArtwork(runtime, currentMap, { instant });
     runtime.currentMapColor = currentMap.color;
     runtime.renderedCurrentMapId = currentMap.id;
 
     if (runtime === activeRuntime) {
       document.documentElement.style.setProperty("--accent", currentMap.color);
     }
+  } else if (instant && runtime.activeHeroImage.dataset.source !== currentMap.id) {
+    updateHeroArtwork(runtime, currentMap, { instant: true });
   }
 
   if (
@@ -848,7 +929,7 @@ function renderModeRotation(runtime, now = getCurrentTime()) {
     const localTimeText = formatLocalTime(now + timeToTurn);
 
     const countdownText = isCurrent
-      ? `Active until ${localTimeText} · ${formatCountdown(timeToTurn)}`
+      ? `Active now`
       : `Active in ${formatCountdown(timeToTurn)} · ${localTimeText}`;
     if (mapEntries[i].countdown.textContent !== countdownText) {
       mapEntries[i].countdown.textContent = countdownText;
@@ -984,18 +1065,22 @@ function createOverviewThumbPicture() {
   return { picture, image };
 }
 
-function updateOverviewArtwork(refs, currentMap) {
+function updateOverviewArtwork(refs, currentMap, { instant = false } = {}) {
   const { currentImage, nextImage } = refs;
 
   if (!refs.renderedMapId) {
     setHeroImageSource(currentImage, currentMap, "-thumb");
     currentImage.classList.add("is-visible");
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        currentImage.classList.add("can-transition");
-        nextImage.classList.add("can-transition");
-      });
-    });
+    scheduleEnableImageTransitions(currentImage, nextImage);
+    return;
+  }
+
+  if (instant && refs.activeImage.dataset.source === currentMap.id) {
+    const otherImage = refs.activeImage === currentImage ? nextImage : currentImage;
+    cancelImageLoad(otherImage);
+    refs.imageRequest += 1;
+    refs.activeImage.classList.add("is-visible");
+    otherImage.classList.remove("is-visible");
     return;
   }
 
@@ -1003,10 +1088,31 @@ function updateOverviewArtwork(refs, currentMap) {
   const isAlreadyLoaded = incomingImage.dataset.source === currentMap.id
     && incomingImage.complete
     && incomingImage.naturalWidth > 0;
+  const request = ++refs.imageRequest;
+
+  if (instant) {
+    cancelImageLoad(refs.activeImage);
+    cancelImageLoad(incomingImage);
+    if (isAlreadyLoaded) {
+      incomingImage.classList.add("is-visible");
+      refs.activeImage.classList.remove("is-visible");
+      refs.activeImage = incomingImage;
+      return;
+    }
+
+    currentImage.classList.remove("is-visible");
+    nextImage.classList.remove("is-visible");
+    loadAndDecodeHeroImage(incomingImage, currentMap, "-thumb").then(() => {
+      if (request !== refs.imageRequest || refs.renderedMapId !== currentMap.id) return;
+      snapImageSwap(incomingImage, refs.activeImage);
+      refs.activeImage = incomingImage;
+    }).catch(() => { });
+    return;
+  }
+
   const imageReady = isAlreadyLoaded
     ? incomingImage.decode().catch(() => { })
     : loadAndDecodeHeroImage(incomingImage, currentMap, "-thumb");
-  const request = ++refs.imageRequest;
   imageReady.then(() => {
     if (request !== refs.imageRequest || refs.renderedMapId !== currentMap.id) return;
     incomingImage.classList.add("is-visible");
@@ -1090,7 +1196,7 @@ function createOverviewPanelElement() {
   return panel;
 }
 
-function renderOverview(now = getCurrentTime()) {
+function renderOverview(now = getCurrentTime(), { instant = false } = {}) {
   const overviewActive = isOverviewActive();
 
   for (const runtime of runtimesByPanelId.values()) {
@@ -1108,8 +1214,10 @@ function renderOverview(now = getCurrentTime()) {
       refs.card.style.setProperty("--next-map-color", nextMap.color);
       refs.progress.style.setProperty("--current-map-color", currentMap.color);
       refs.progress.style.setProperty("--next-map-color", nextMap.color);
-      updateOverviewArtwork(refs, currentMap);
+      updateOverviewArtwork(refs, currentMap, { instant });
       refs.renderedMapId = currentMap.id;
+    } else if (instant && refs.activeImage.dataset.source !== currentMap.id) {
+      updateOverviewArtwork(refs, currentMap, { instant: true });
     }
 
     if (
@@ -1228,29 +1336,32 @@ function createModeRuntime(mode, isInitialActive = false) {
 function showSelectedMode() {
   const selectedPanelId = getSelectedPanelId();
   activeRuntime = runtimesByPanelId.get(selectedPanelId);
+  const now = getCurrentTime();
 
-  for (const panel of modePanels) panel.hidden = panel.id !== selectedPanelId;
-  for (const link of modeLinks) {
-    if (link.hash === `#${selectedPanelId}`) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+  runWithoutTransitions(() => {
+    for (const panel of modePanels) panel.hidden = panel.id !== selectedPanelId;
+    for (const link of modeLinks) {
+      if (link.hash === `#${selectedPanelId}`) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
 
-  if (activeRuntime) {
-    renderModeRotation(activeRuntime);
-    for (const image of activeRuntime.elements.mapList.querySelectorAll('img[loading="lazy"]')) {
-      image.removeAttribute("loading");
-    }
-    if (activeRuntime.currentMapColor) {
-      document.documentElement.style.setProperty("--accent", activeRuntime.currentMapColor);
-    }
-  } else {
-    document.documentElement.style.setProperty("--accent", DEFAULT_ACCENT_COLOR);
-    if (selectedPanelId === OVERVIEW_PANEL_ID) {
-      renderOverview();
+    if (activeRuntime) {
+      renderModeRotation(activeRuntime, now, { instant: true });
+      for (const image of activeRuntime.elements.mapList.querySelectorAll('img[loading="lazy"]')) {
+        image.removeAttribute("loading");
+      }
+      if (activeRuntime.currentMapColor) {
+        document.documentElement.style.setProperty("--accent", activeRuntime.currentMapColor);
+      }
     } else {
-      updateDocumentTitle();
+      document.documentElement.style.setProperty("--accent", DEFAULT_ACCENT_COLOR);
+      if (selectedPanelId === OVERVIEW_PANEL_ID) {
+        renderOverview(now, { instant: true });
+      } else {
+        updateDocumentTitle(now);
+      }
     }
-  }
+  });
 }
 
 if (testNotificationButton) {
@@ -1371,18 +1482,20 @@ document.addEventListener("visibilitychange", () => {
     return;
   }
 
-  scheduleNextTick();
+  const now = getCurrentTime();
+  renderActiveView(now, { instant: true });
+  scheduleNextTick(now);
 
   void synchronizeClock().then(() => {
-    const now = getCurrentTime();
+    if (document.hidden) return;
+    const syncedNow = getCurrentTime();
 
     for (const runtime of runtimesByPanelId.values()) {
-      checkRotationNotifications(runtime, now);
+      checkRotationNotifications(runtime, syncedNow);
     }
 
-    if (activeRuntime) renderModeRotation(activeRuntime, now);
-    else if (isOverviewActive()) renderOverview(now);
-    scheduleNextTick(now);
+    renderActiveView(syncedNow);
+    scheduleNextTick(syncedNow);
   });
 });
 
@@ -1396,10 +1509,6 @@ window.addEventListener("online", () => {
 
 showSelectedMode();
 void synchronizeClock();
-
-window.requestAnimationFrame(() => {
-  window.requestAnimationFrame(() => document.documentElement.classList.add("accent-ready"));
-});
 
 window.setInterval(() => {
   void synchronizeClock({ force: true });

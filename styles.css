@@ -29,7 +29,6 @@ html {
 .eyebrow,
 h2,
 .map-name,
-.map-state,
 button,
 .settings-panel summary {
   font-stretch: 65%;
@@ -536,35 +535,6 @@ progress::-moz-progress-bar {
   white-space: nowrap;
 }
 
-.map-state {
-  padding: 3px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--map-color) 20%, #111720);
-  color: var(--map-color);
-  font-size: 14px;
-  font-weight: 850;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-
-.map-card .map-state {
-  flex: none;
-}
-
-
-.map-card.is-current .map-state {
-  padding: 2px 7px;
-  border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 7px;
-  background: rgb(12 17 23 / 62%);
-  color: #fff;
-  font-size: 26px;
-  font-stretch: 50%;
-  font-style: italic;
-  letter-spacing: 0em;
-  line-height: 1;
-}
-
 .map-card .notification-button {
   flex: 0 0 auto;
   width: 34px;
@@ -984,8 +954,8 @@ progress::-moz-progress-bar {
     transition: border-radius 500ms ease;
   }
 
-  .hero-image.can-transition,
-  .overview-card-art .map-thumbnail img.can-transition {
+  :root.accent-ready .hero-image.can-transition,
+  :root.accent-ready .overview-card-art .map-thumbnail img.can-transition {
     transition: opacity 500ms ease;
   }
 }
