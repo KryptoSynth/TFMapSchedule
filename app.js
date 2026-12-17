@@ -1273,7 +1273,7 @@ if (leadTimeSelect) {
     appSettings.leadTimeSec = [0, 60, 120].includes(value) ? value : 0;
     saveAppSettings();
     scheduleNextTick();
-    setStatusMessage(settingsStatusElement, "Notification timing updated.");
+    setStatusMessage(settingsStatusElement, "Notification offset updated.");
   });
 }
 

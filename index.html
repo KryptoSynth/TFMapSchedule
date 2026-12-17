@@ -27,66 +27,71 @@
       <div data-mode-panels></div>
 
       <section id="settings" class="mode-panel settings-view" data-tab-panel="settings" aria-labelledby="settings-heading" hidden>
-        <section class="settings-card">
-          <p class="eyebrow">PREFERENCES</p>
+        <div class="settings-header">
           <h2 id="settings-heading">Settings</h2>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3>Notifications</h3>
-              <p class="settings-description">Send a test browser notification to verify permissions and service-worker delivery.</p>
-            </div>
-            <button type="button" class="action-button" data-action="test-notification">Test notification</button>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3><label for="setting-lead-time">Notification timing</label></h3>
-              <p class="settings-description">Choose when to receive alerts for watched maps.</p>
-            </div>
-            <select id="setting-lead-time" class="select-input" data-setting="lead-time">
-              <option value="0">At map start</option>
-              <option value="60">1 minute before</option>
-              <option value="120">2 minutes before</option>
-            </select>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3><label for="setting-sound-alert">Sound alert</label></h3>
-              <p class="settings-description">Play a subtle chime when a watched map notification triggers.</p>
-            </div>
-            <input id="setting-sound-alert" type="checkbox" class="toggle-input" data-setting="sound-alert">
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3>Clear watched maps</h3>
-              <p class="settings-description">Disable all map notifications across every game mode.</p>
-            </div>
-            <button type="button" class="action-button" data-action="clear-notifications">Clear all</button>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3><label for="setting-time-zone">Time zone</label></h3>
-              <p class="settings-description">Choose which time zone to display for rotation times.</p>
-            </div>
-            <select id="setting-time-zone" class="select-input" data-setting="time-zone">
-              <option value="auto">Detected (automatic)</option>
-            </select>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3>Clock synchronization</h3>
-              <p class="settings-description" data-clock-sync-status>Checking clock synchronization…</p>
-            </div>
-            <button type="button" class="action-button" data-action="sync-clock">Sync clock now</button>
-          </div>
-          <div class="settings-row">
-            <div class="settings-row-copy">
-              <h3><label for="setting-dynamic-title">Dynamic tab title</label></h3>
-              <p class="settings-description">Show the active map and countdown in the browser tab title.</p>
-            </div>
-            <input id="setting-dynamic-title" type="checkbox" class="toggle-input" data-setting="dynamic-title" checked>
-          </div>
           <p class="status-message" data-settings-status role="status" aria-live="polite"></p>
-        </section>
+        </div>
+
+        <div class="settings-groups">
+          <section class="settings-group" aria-labelledby="settings-notifications-heading">
+            <h3 class="eyebrow" id="settings-notifications-heading">Notifications</h3>
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <h4><label for="setting-lead-time">Offset</label></h4>
+                <p class="settings-description">Send notifications before a watched map starts.</p>
+              </div>
+              <select id="setting-lead-time" class="select-input" data-setting="lead-time">
+                <option value="0">No offset</option>
+                <option value="60">1 min before</option>
+                <option value="120">2 min before</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <h4><label for="setting-sound-alert">Sound alert</label></h4>
+                <p class="settings-description">Play a chime in the tab when a notification triggers.</p>
+              </div>
+              <input id="setting-sound-alert" type="checkbox" class="toggle-input" data-setting="sound-alert">
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <h4>Manage</h4>
+                <p class="settings-description">Test notifications or clear watched maps.</p>
+              </div>
+              <div class="settings-actions">
+                <button type="button" class="action-button" data-action="test-notification">Send test notification</button>
+                <button type="button" class="action-button action-button-muted" data-action="clear-notifications">Disable all notifications</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="settings-group" aria-labelledby="settings-display-heading">
+            <h3 class="eyebrow" id="settings-display-heading">Time &amp; Display</h3>
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <h4><label for="setting-time-zone">Time zone</label></h4>
+                <p class="settings-description">Zone used for rotation timestamps.</p>
+              </div>
+              <select id="setting-time-zone" class="select-input" data-setting="time-zone">
+                <option value="auto">Detected (automatic)</option>
+              </select>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <h4>Clock sync</h4>
+                <p class="settings-description" data-clock-sync-status>Checking clock synchronization…</p>
+              </div>
+              <button type="button" class="action-button" data-action="sync-clock">Sync now</button>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-copy">
+                <h4><label for="setting-dynamic-title">Dynamic title</label></h4>
+                <p class="settings-description">Show countdown and active screen in the tab title.</p>
+              </div>
+              <input id="setting-dynamic-title" type="checkbox" class="toggle-input" data-setting="dynamic-title" checked>
+            </div>
+          </section>
+        </div>
 
         <details class="settings-panel credits-panel">
           <summary>Credits &amp; References</summary>
