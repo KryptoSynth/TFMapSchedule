@@ -662,14 +662,14 @@ function updateDocumentTitle(now = getCurrentTime()) {
   document.title = DEFAULT_DOCUMENT_TITLE;
 }
 
-function setHeroImageSource(image, map) {
-  const basePath = `./assets/maps/${map.id}`;
+function setHeroImageSource(image, map, suffix = "") {
+  const basePath = `./assets/maps/${map.id}${suffix}`;
   image.previousElementSibling.srcset = `${basePath}.jxl`;
   image.dataset.source = map.id;
   image.src = `${basePath}.webp`;
 }
 
-function loadAndDecodeHeroImage(image, map) {
+function loadAndDecodeHeroImage(image, map, suffix = "") {
   image._loadAbort?.abort();
   const controller = new AbortController();
   image._loadAbort = controller;
@@ -678,7 +678,7 @@ function loadAndDecodeHeroImage(image, map) {
     image.addEventListener("load", resolve, { once: true, signal: controller.signal });
     image.addEventListener("error", reject, { once: true, signal: controller.signal });
   });
-  setHeroImageSource(image, map);
+  setHeroImageSource(image, map, suffix);
   return loaded.then(() => image.decode().catch(() => { }));
 }
 
@@ -969,6 +969,52 @@ function createModePanelElement(mode, isFirst) {
   return panel;
 }
 
+function createOverviewThumbPicture() {
+  const picture = document.createElement("picture");
+  const jxlSource = document.createElement("source");
+  jxlSource.type = "image/jxl";
+  const image = document.createElement("img");
+  image.alt = "";
+  image.decoding = "async";
+  image.addEventListener("error", () => {
+    delete image.dataset.source;
+    image.classList.remove("is-visible");
+  });
+  picture.append(jxlSource, image);
+  return { picture, image };
+}
+
+function updateOverviewArtwork(refs, currentMap) {
+  const { currentImage, nextImage } = refs;
+
+  if (!refs.renderedMapId) {
+    setHeroImageSource(currentImage, currentMap, "-thumb");
+    currentImage.classList.add("is-visible");
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        currentImage.classList.add("can-transition");
+        nextImage.classList.add("can-transition");
+      });
+    });
+    return;
+  }
+
+  const incomingImage = refs.activeImage === currentImage ? nextImage : currentImage;
+  const isAlreadyLoaded = incomingImage.dataset.source === currentMap.id
+    && incomingImage.complete
+    && incomingImage.naturalWidth > 0;
+  const imageReady = isAlreadyLoaded
+    ? incomingImage.decode().catch(() => { })
+    : loadAndDecodeHeroImage(incomingImage, currentMap, "-thumb");
+  const request = ++refs.imageRequest;
+  imageReady.then(() => {
+    if (request !== refs.imageRequest || refs.renderedMapId !== currentMap.id) return;
+    incomingImage.classList.add("is-visible");
+    refs.activeImage.classList.remove("is-visible");
+    refs.activeImage = incomingImage;
+  }).catch(() => { });
+}
+
 function createOverviewPanelElement() {
   const panel = document.createElement("section");
   panel.className = "mode-panel overview-panel";
@@ -986,17 +1032,12 @@ function createOverviewPanelElement() {
 
     const thumbnail = document.createElement("span");
     thumbnail.className = "map-thumbnail";
-    const picture = document.createElement("picture");
-    const jxlSource = document.createElement("source");
-    jxlSource.type = "image/jxl";
-    const image = document.createElement("img");
-    image.alt = "";
-    image.decoding = "async";
-    picture.append(jxlSource, image);
-    thumbnail.append(picture);
+    const firstThumb = createOverviewThumbPicture();
+    const secondThumb = createOverviewThumbPicture();
+    thumbnail.append(firstThumb.picture, secondThumb.picture);
 
-    const top = document.createElement("div");
-    top.className = "overview-card-top";
+    const art = document.createElement("div");
+    art.className = "overview-card-art";
 
     const heading = document.createElement("div");
     heading.className = "overview-card-heading";
@@ -1008,29 +1049,35 @@ function createOverviewPanelElement() {
     currentName.textContent = "Loading…";
     heading.append(eyebrow, currentName);
 
-    const timer = document.createElement("div");
-    timer.className = "overview-card-timer";
-    timer.textContent = "--:--";
-    top.append(heading, timer);
+    art.append(thumbnail, heading);
 
     const footer = document.createElement("div");
     footer.className = "overview-card-footer";
+    const infoRow = document.createElement("div");
+    infoRow.className = "overview-card-info-row";
     const nextText = document.createElement("p");
     nextText.className = "overview-card-next";
     nextText.textContent = "Next: —";
+    const timer = document.createElement("div");
+    timer.className = "overview-card-timer";
+    timer.textContent = "--:--";
+    infoRow.append(nextText, timer);
+
     const progress = document.createElement("progress");
     progress.max = 100;
     progress.value = 0;
     progress.setAttribute("aria-label", `${mode.name} map rotation progress`);
-    footer.append(nextText, progress);
+    footer.append(infoRow, progress);
 
-    card.append(thumbnail, top, footer);
+    card.append(art, footer);
     grid.append(card);
 
     overviewCardsByModeId.set(mode.id, {
       card,
-      jxlSource,
-      image,
+      currentImage: firstThumb.image,
+      nextImage: secondThumb.image,
+      activeImage: firstThumb.image,
+      imageRequest: 0,
       currentName,
       timer,
       nextText,
@@ -1044,6 +1091,8 @@ function createOverviewPanelElement() {
 }
 
 function renderOverview(now = getCurrentTime()) {
+  const overviewActive = isOverviewActive();
+
   for (const runtime of runtimesByPanelId.values()) {
     const refs = overviewCardsByModeId.get(runtime.mode.id);
     if (!refs) continue;
@@ -1054,15 +1103,25 @@ function renderOverview(now = getCurrentTime()) {
     const nextMap = maps[(rotation.currentIndex + 1) % maps.length];
 
     if (refs.renderedMapId !== currentMap.id) {
-      refs.renderedMapId = currentMap.id;
       refs.currentName.textContent = currentMap.name;
       refs.card.style.setProperty("--map-color", currentMap.color);
       refs.card.style.setProperty("--next-map-color", nextMap.color);
       refs.progress.style.setProperty("--current-map-color", currentMap.color);
       refs.progress.style.setProperty("--next-map-color", nextMap.color);
-      refs.jxlSource.srcset = `./assets/maps/${currentMap.id}-thumb.jxl`;
-      refs.image.src = `./assets/maps/${currentMap.id}-thumb.webp`;
-      refs.image.removeAttribute("loading");
+      updateOverviewArtwork(refs, currentMap);
+      refs.renderedMapId = currentMap.id;
+    }
+
+    if (
+      !document.hidden &&
+      overviewActive &&
+      rotation.remainingMs <= HERO_PRELOAD_LEAD_MS &&
+      refs.activeImage.dataset.source === currentMap.id
+    ) {
+      const inactiveImage = refs.activeImage === refs.currentImage ? refs.nextImage : refs.currentImage;
+      if (inactiveImage.dataset.source !== nextMap.id) {
+        void loadAndDecodeHeroImage(inactiveImage, nextMap, "-thumb").catch(() => { });
+      }
     }
 
     const countdown = formatCountdown(rotation.remainingMs);
@@ -1070,7 +1129,7 @@ function renderOverview(now = getCurrentTime()) {
       refs.timer.textContent = countdown;
     }
 
-    const nextLine = `Next: ${nextMap.name} · ${formatLocalTime(now + rotation.remainingMs)}`;
+    const nextLine = `Up Next: ${nextMap.name} · ${formatLocalTime(now + rotation.remainingMs)}`;
     if (refs.nextText.textContent !== nextLine) {
       refs.nextText.textContent = nextLine;
     }

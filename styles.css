@@ -304,49 +304,64 @@ progress::-moz-progress-bar {
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
+  gap: 12px;
 }
 
 .overview-card {
   --map-color: #55b7ff;
   --next-map-color: #e9ff68;
-  position: relative;
-  min-height: 240px;
-  padding: 22px 24px 20px;
+  box-sizing: border-box;
+  min-height: 180px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 18px;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-left: 5px solid var(--map-color);
   border-radius: 12px;
   background: var(--panel);
   color: var(--text);
   text-decoration: none;
 }
 
-.overview-card::before {
+.overview-card-art {
+  box-sizing: border-box;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 82px;
+  padding: 14px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  border-left: 5px solid var(--map-color);
+}
+
+.overview-card-art::before {
   position: absolute;
   inset: 0;
   z-index: 1;
-  background: linear-gradient(105deg,
-      rgb(12 17 23 / 92%) 0%,
-      rgb(12 17 23 / 74%) 55%,
-      rgb(12 17 23 / 38%) 100%);
+  background: radial-gradient(ellipse 70% 95% at 0% 70%,
+      rgb(12 17 23 / 99%) 10%,
+      rgb(12 17 23 / 60%) 40%,
+      transparent 100%);
   content: "";
 }
 
-.overview-card > :not(.map-thumbnail) {
-  position: relative;
-  z-index: 2;
+.overview-card-art .map-thumbnail picture {
+  position: absolute;
+  inset: 0;
 }
 
-.overview-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
+.overview-card-art .map-thumbnail img {
+  opacity: 0;
+}
+
+.overview-card-art .map-thumbnail img.is-visible {
+  opacity: 1;
+}
+
+.overview-card-art> :not(.map-thumbnail) {
+  position: relative;
+  z-index: 2;
 }
 
 .overview-card-heading {
@@ -356,39 +371,52 @@ progress::-moz-progress-bar {
 .overview-card-heading .eyebrow {
   letter-spacing: 0.02em;
   font-style: italic;
-  font-size: clamp(18px, 1.6vw, 22px);
+  font-size: clamp(18px, 1vw, 24px);
 }
 
 .overview-card-map {
-  margin: 2px 0 0;
-  font-size: clamp(30px, 3.4vw, 44px);
+  margin: -12px 0 0;
+  font-size: clamp(30px, 3vw, 48px);
   font-weight: 850;
   font-style: italic;
   text-transform: uppercase;
-  line-height: 1.05;
+}
+
+.overview-card-footer {
+  box-sizing: border-box;
+  padding: 6px 14px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 5px solid var(--next-map-color, #55b7ff);
+  background: var(--panel);
+}
+
+.overview-card-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.overview-card-next {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
 .overview-card-timer {
   flex: none;
-  color: var(--accent);
-  font-size: clamp(32px, 3.6vw, 46px);
+  color: var(--map-color);
+  font-size: clamp(26px, 2.8vw, 38px);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.03em;
   line-height: 1;
-}
-
-.overview-card-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.overview-card-next {
-  margin: 0;
-  color: var(--muted);
-  font-size: 18px;
-  font-variant-numeric: tabular-nums;
 }
 
 .overview-card progress {
@@ -421,6 +449,18 @@ progress::-moz-progress-bar {
   content: "";
 }
 
+.map-card::after {
+  position: absolute;
+  inset: -1px -1px -1px -5px;
+  z-index: 3;
+  box-sizing: border-box;
+  border: 5px solid var(--map-color);
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  content: "";
+}
+
 .map-card.is-current {
   border-color: var(--map-color);
   border-radius: 12px;
@@ -428,14 +468,8 @@ progress::-moz-progress-bar {
 }
 
 .map-card.is-current::after {
-  position: absolute;
-  inset: -1px -1px -1px -5px;
-  z-index: 3;
-  box-sizing: border-box;
-  border: 5px solid var(--map-color);
   border-radius: 12px;
-  pointer-events: none;
-  content: "";
+  opacity: 1;
 }
 
 .map-card.is-current::before,
@@ -641,7 +675,7 @@ progress::-moz-progress-bar {
   background: var(--panel-raised);
 }
 
-.settings-row + .settings-row {
+.settings-row+.settings-row {
   margin-top: 10px;
 }
 
@@ -810,6 +844,22 @@ progress::-moz-progress-bar {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .overview-card {
+    min-height: 140px;
+  }
+
+  .overview-card-art {
+    min-height: 72px;
+  }
+
+  .overview-card-footer {
+    padding: 6px 12px 8px;
+  }
+
+  .overview-card-next {
+    font-size: 15px;
+  }
+
   .map-card-copy {
     gap: 6px;
   }
@@ -848,7 +898,32 @@ progress::-moz-progress-bar {
     transition: --accent 500ms ease;
   }
 
-  .hero-image.can-transition {
+  :root.accent-ready .overview-card-timer {
+    transition: color 500ms ease;
+  }
+
+  :root.accent-ready .overview-card-art,
+  :root.accent-ready .overview-card-footer,
+  :root.accent-ready .rotation-art,
+  :root.accent-ready .rotation-info {
+    transition: border-left-color 500ms ease;
+  }
+
+  :root.accent-ready .map-card {
+    transition: border-color 500ms ease, border-radius 500ms ease, background-color 500ms ease;
+  }
+
+  :root.accent-ready .map-card::after {
+    transition: opacity 500ms ease, border-radius 500ms ease;
+  }
+
+  :root.accent-ready .map-card::before,
+  :root.accent-ready .map-card .map-thumbnail {
+    transition: border-radius 500ms ease;
+  }
+
+  .hero-image.can-transition,
+  .overview-card-art .map-thumbnail img.can-transition {
     transition: opacity 500ms ease;
   }
 }
