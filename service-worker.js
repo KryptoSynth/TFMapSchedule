@@ -1,12 +1,12 @@
 "use strict";
 
-const CACHE_NAME = "tf-map-schedule-v1";
+const CACHE_NAME = "tf-map-schedule-v2";
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
-  "./data.js",
+  "./data.json",
   "./favicon.svg",
   "./manifest.webmanifest",
 ];

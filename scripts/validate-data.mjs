@@ -1,18 +1,27 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import vm from "node:vm";
 
 const rootDir = path.resolve(import.meta.dirname, "..");
-const dataSource = readFileSync(path.join(rootDir, "data.js"), "utf8");
-const context = vm.createContext({});
-vm.runInContext(`${dataSource}\nthis.__SCHEDULE_DATA__ = SCHEDULE_DATA;`, context);
-
-const data = context.__SCHEDULE_DATA__;
+let data;
+try {
+  data = JSON.parse(readFileSync(path.join(rootDir, "data.json"), "utf8"));
+} catch (error) {
+  console.error(`Failed to parse data.json: ${error.message}`);
+  process.exit(1);
+}
 const errors = [];
+const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/;
 
 if (!data || !Array.isArray(data.maps) || !Array.isArray(data.modes)) {
-  console.error("Invalid SCHEDULE_DATA structure.");
+  console.error("Invalid data.json structure.");
   process.exit(1);
+}
+
+if (typeof data.lastUpdated !== "string" || !data.lastUpdated.trim()) {
+  errors.push("Missing or invalid lastUpdated string.");
+}
+if (typeof data.gameVersion !== "string" || !data.gameVersion.trim()) {
+  errors.push("Missing or invalid gameVersion string.");
 }
 
 const mapIds = new Set();
@@ -61,8 +70,20 @@ for (const mode of data.modes) {
   if (typeof mode.defaultDurationMin !== "number" || mode.defaultDurationMin <= 0) {
     errors.push(`Mode "${mode.id}" has invalid defaultDurationMin: ${mode.defaultDurationMin}`);
   }
-  if (typeof mode.defaultAnchorMs !== "number" || !Number.isFinite(mode.defaultAnchorMs)) {
-    errors.push(`Mode "${mode.id}" has invalid defaultAnchorMs: ${mode.defaultAnchorMs}`);
+  const hasIsoAnchor =
+    typeof mode.defaultAnchor === "string" &&
+    ISO_UTC_RE.test(mode.defaultAnchor) &&
+    Number.isFinite(Date.parse(mode.defaultAnchor));
+  const hasNumericAnchor =
+    typeof mode.defaultAnchorMs === "number" && Number.isFinite(mode.defaultAnchorMs);
+  if (!hasIsoAnchor && !hasNumericAnchor) {
+    errors.push(`Mode "${mode.id}" must have a valid ISO-8601 UTC defaultAnchor (or numeric defaultAnchorMs).`);
+  }
+  if (
+    mode.defaultMapIndex !== undefined &&
+    (!Number.isInteger(mode.defaultMapIndex) || mode.defaultMapIndex < 0)
+  ) {
+    errors.push(`Mode "${mode.id}" has invalid defaultMapIndex: ${mode.defaultMapIndex}`);
   }
   if (!Array.isArray(mode.mapIds) || mode.mapIds.length === 0) {
     errors.push(`Mode "${mode.id}" has no mapIds.`);

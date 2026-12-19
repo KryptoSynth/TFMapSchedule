@@ -1,3 +1,61 @@
+const SCHEDULE_DATA_URL = "./data.json";
+const SCHEDULE_REFRESH_INTERVAL_MS = 5 * 60_000;
+
+async function fetchScheduleData() {
+  const response = await fetch(SCHEDULE_DATA_URL, {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8_000),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to load ${SCHEDULE_DATA_URL} (HTTP ${response.status}).`);
+  }
+
+  return response.json();
+}
+
+function parseAnchorMs(spec) {
+  if (typeof spec.defaultAnchor === "string") {
+    const parsed = Date.parse(spec.defaultAnchor);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Number.isFinite(spec.defaultAnchorMs) ? spec.defaultAnchorMs : NaN;
+}
+
+let SCHEDULE_DATA;
+try {
+  SCHEDULE_DATA = await fetchScheduleData();
+} catch (error) {
+  const container = document.querySelector("[data-mode-panels]");
+  if (container) {
+    const notice = document.createElement("p");
+    notice.className = "status-message";
+    notice.setAttribute("role", "alert");
+    notice.textContent = "Could not load rotation data (data.json). Check your connection and reload.";
+    container.replaceChildren(notice);
+  }
+  throw error;
+}
+
+const SCHEDULE_SIGNATURE = JSON.stringify(SCHEDULE_DATA);
+let lastScheduleCheckMs = Date.now();
+
+async function checkForScheduleUpdate() {
+  const nowMs = Date.now();
+  if (nowMs - lastScheduleCheckMs < SCHEDULE_REFRESH_INTERVAL_MS) return;
+  lastScheduleCheckMs = nowMs;
+
+  try {
+    const latest = await fetchScheduleData();
+    if (JSON.stringify(latest) !== SCHEDULE_SIGNATURE) {
+      window.location.reload();
+    }
+  } catch {
+    // Ignore transient offline errors when checking for updates.
+  }
+}
+
 const MAPS_BY_ID = new Map(SCHEDULE_DATA.maps.map((map) => [map.id, map]));
 const LAST_UPDATED = SCHEDULE_DATA.lastUpdated;
 const GAME_VERSION = SCHEDULE_DATA.gameVersion;
@@ -174,11 +232,16 @@ const MODES = SCHEDULE_DATA.modes
     name: spec.name,
     navLabel: spec.navLabel || spec.name,
     defaultDurationMs: spec.defaultDurationMin * 60_000,
-    defaultAnchorMs: spec.defaultAnchorMs,
+    defaultAnchorMs: parseAnchorMs(spec),
     defaultMapIndex: spec.defaultMapIndex ?? 0,
     maps: spec.mapIds.map((id) => MAPS_BY_ID.get(id)).filter(Boolean),
   }))
-  .filter((mode) => mode.maps.length > 0 && mode.defaultDurationMs > 0);
+  .filter(
+    (mode) =>
+      mode.maps.length > 0 &&
+      mode.defaultDurationMs > 0 &&
+      Number.isFinite(mode.defaultAnchorMs),
+  );
 
 const OVERVIEW_PANEL_ID = "overview";
 const SETTINGS_PANEL_ID = "settings";
@@ -1481,6 +1544,8 @@ document.addEventListener("visibilitychange", () => {
     scheduleNextTick();
     return;
   }
+
+  void checkForScheduleUpdate();
 
   const now = getCurrentTime();
   renderActiveView(now, { instant: true });
