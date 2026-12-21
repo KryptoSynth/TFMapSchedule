@@ -35,10 +35,57 @@
       ]
     },
     {
+      "id": "ranked",
+      "panelId": "ranked",
+      "group": "cashout",
+      "name": "Ranked",
+      "navLabel": "Ranked",
+      "defaultDurationMin": 8,
+      "defaultAnchor": "2026-12-10T20:16:00Z",
+      "mapIds": [
+        "monaco",
+        "seoul",
+        "fortune-stadium",
+        "galaxy-estates",
+        "monaco",
+        "skyway-stadium",
+        "sys-horizon",
+        "nozomi-citadel",
+        "fangwai-city",
+        "bernal",
+        "kyoto",
+        "las-vegas-stadium"
+      ]
+    },
+    {
       "id": "cashout",
       "panelId": "cashout",
+      "group": "cashout",
       "name": "Cashout",
-      "navLabel": "Ranked/Cashout/Quick Cash",
+      "navLabel": "Cashout",
+      "defaultDurationMin": 8,
+      "defaultAnchor": "2026-12-10T20:16:00Z",
+      "mapIds": [
+        "monaco",
+        "seoul",
+        "fortune-stadium",
+        "galaxy-estates",
+        "monaco",
+        "skyway-stadium",
+        "sys-horizon",
+        "nozomi-citadel",
+        "fangwai-city",
+        "bernal",
+        "kyoto",
+        "las-vegas-stadium"
+      ]
+    },
+    {
+      "id": "quickCash",
+      "panelId": "quick-cash",
+      "group": "cashout",
+      "name": "Quick Cash",
+      "navLabel": "Quick Cash",
       "defaultDurationMin": 8,
       "defaultAnchor": "2026-12-10T20:16:00Z",
       "mapIds": [

@@ -67,6 +67,13 @@ for (const mode of data.modes) {
   }
   panelIds.add(mode.panelId);
 
+  if (
+    mode.group !== undefined &&
+    (typeof mode.group !== "string" || !mode.group.trim())
+  ) {
+    errors.push(`Mode "${mode.id}" has invalid group: ${mode.group}`);
+  }
+
   if (typeof mode.defaultDurationMin !== "number" || mode.defaultDurationMin <= 0) {
     errors.push(`Mode "${mode.id}" has invalid defaultDurationMin: ${mode.defaultDurationMin}`);
   }

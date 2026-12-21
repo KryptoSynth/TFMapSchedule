@@ -225,12 +225,61 @@ async function synchronizeClock({ force = false } = {}) {
   return clockSyncPromise;
 }
 
-const MODES = SCHEDULE_DATA.modes
+function getModeScheduleSignature(mode) {
+  const cycleMs = mode.defaultDurationMs * mode.maps.length;
+  const phaseMs = positiveModulo(
+    mode.defaultAnchorMs - mode.defaultMapIndex * mode.defaultDurationMs,
+    cycleMs,
+  );
+  return JSON.stringify([
+    mode.defaultDurationMs,
+    phaseMs,
+    mode.maps.map((map) => map.id),
+  ]);
+}
+
+function groupModes(rawModes) {
+  const grouped = [];
+  const clustersByKey = new Map();
+
+  for (const mode of rawModes) {
+    if (!mode.group) {
+      grouped.push({ ...mode, aliasPanelIds: [mode.panelId] });
+      continue;
+    }
+
+    const key = `${mode.group}::${getModeScheduleSignature(mode)}`;
+    let cluster = clustersByKey.get(key);
+    if (!cluster) {
+      cluster = [];
+      clustersByKey.set(key, cluster);
+      grouped.push(cluster);
+    }
+    cluster.push(mode);
+  }
+
+  return grouped.map((entry) => {
+    if (!Array.isArray(entry)) return entry;
+    if (entry.length === 1) {
+      return { ...entry[0], aliasPanelIds: [entry[0].panelId] };
+    }
+    const primary = entry.find((mode) => mode.id === mode.group) ?? entry[0];
+    return {
+      ...primary,
+      name: entry.map((mode) => mode.name).join("/"),
+      navLabel: entry.map((mode) => mode.navLabel).join("/"),
+      aliasPanelIds: entry.map((mode) => mode.panelId),
+    };
+  });
+}
+
+const RAW_MODES = SCHEDULE_DATA.modes
   .map((spec) => ({
     id: spec.id,
     panelId: spec.panelId,
     name: spec.name,
     navLabel: spec.navLabel || spec.name,
+    group: typeof spec.group === "string" && spec.group.trim() ? spec.group.trim() : null,
     defaultDurationMs: spec.defaultDurationMin * 60_000,
     defaultAnchorMs: parseAnchorMs(spec),
     defaultMapIndex: spec.defaultMapIndex ?? 0,
@@ -242,6 +291,14 @@ const MODES = SCHEDULE_DATA.modes
       mode.defaultDurationMs > 0 &&
       Number.isFinite(mode.defaultAnchorMs),
   );
+
+const MODES = groupModes(RAW_MODES);
+const panelAliases = new Map();
+for (const mode of MODES) {
+  for (const alias of mode.aliasPanelIds) {
+    panelAliases.set(alias, mode.panelId);
+  }
+}
 
 const OVERVIEW_PANEL_ID = "overview";
 const SETTINGS_PANEL_ID = "settings";
@@ -293,6 +350,8 @@ function getSelectedPanelId() {
   const hashId = window.location.hash.slice(1);
   if (hashId === SETTINGS_PANEL_ID && settingsPanel) return SETTINGS_PANEL_ID;
   if (runtimesByPanelId.has(hashId)) return hashId;
+  const aliasedPanelId = panelAliases.get(hashId);
+  if (aliasedPanelId && runtimesByPanelId.has(aliasedPanelId)) return aliasedPanelId;
   return overviewPanel ? OVERVIEW_PANEL_ID : MODES[0]?.panelId;
 }
 
@@ -508,6 +567,18 @@ function syncNotificationButton(button, map, enabled) {
     : `Notify when ${map.name} becomes active`;
 }
 
+function getModeMapButtons(runtime, mapId) {
+  return runtime.mode.maps.flatMap((entryMap, index) =>
+    entryMap.id === mapId ? [runtime.mapEntries[index].notificationButton] : [],
+  );
+}
+
+function syncModeNotificationButtons(runtime, map, enabled) {
+  for (const btn of getModeMapButtons(runtime, map.id)) {
+    syncNotificationButton(btn, map, enabled);
+  }
+}
+
 async function ensureNotificationRegistration(statusElement) {
   if (!("Notification" in window)) {
     setStatusMessage(statusElement, "The Notification API is not supported by this browser.");
@@ -543,10 +614,10 @@ async function ensureNotificationRegistration(statusElement) {
   return registration;
 }
 
-async function toggleMapNotification(runtime, map, button) {
+async function toggleMapNotification(runtime, map) {
   if (runtime.notificationMapIds.has(map.id)) {
     runtime.notificationMapIds.delete(map.id);
-    syncNotificationButton(button, map, false);
+    syncModeNotificationButtons(runtime, map, false);
 
     if (!saveModeNotifications(runtime)) {
       setStatus(runtime, "Notifications disabled, but this browser could not save the preference.");
@@ -556,14 +627,15 @@ async function toggleMapNotification(runtime, map, button) {
     return;
   }
 
-  button.disabled = true;
+  const matchingButtons = getModeMapButtons(runtime, map.id);
+  for (const btn of matchingButtons) btn.disabled = true;
 
   try {
     const registration = await ensureNotificationRegistration(runtime.elements.status);
     if (!registration) return;
 
     runtime.notificationMapIds.add(map.id);
-    syncNotificationButton(button, map, true);
+    syncModeNotificationButtons(runtime, map, true);
 
     if (!saveModeNotifications(runtime)) {
       setStatus(runtime, "Notifications enabled, but this browser could not save the preference.");
@@ -573,7 +645,7 @@ async function toggleMapNotification(runtime, map, button) {
   } catch {
     setStatus(runtime, "Could not enable service-worker notifications. Check site permissions and reload.");
   } finally {
-    button.disabled = false;
+    for (const btn of matchingButtons) btn.disabled = false;
   }
 }
 
@@ -811,7 +883,6 @@ function buildMapList(runtime, eager = true) {
     syncNotificationButton(refs.notificationButton, map, runtime.notificationMapIds.has(map.id));
 
     runtime.mapEntries.push(refs);
-    runtime.mapElements.set(map.id, refs);
     fragment.append(refs.card);
   }
   runtime.elements.mapList.replaceChildren(fragment);
@@ -934,29 +1005,35 @@ function renderModeRotation(runtime, now = getCurrentTime(), { instant = false }
   const currentMap = maps[rotation.currentIndex];
   const nextMap = maps[(rotation.currentIndex + 1) % maps.length];
 
-  if (runtime.renderedCurrentMapId !== currentMap.id) {
-    const previous = runtime.mapElements.get(runtime.renderedCurrentMapId);
+  if (runtime.renderedCurrentIndex !== rotation.currentIndex) {
+    const previous = runtime.mapEntries[runtime.renderedCurrentIndex];
     if (previous) {
       previous.card.classList.remove("is-current");
       previous.card.removeAttribute("aria-current");
     }
 
-    const current = runtime.mapElements.get(currentMap.id);
+    const current = runtime.mapEntries[rotation.currentIndex];
     current.card.classList.add("is-current");
     current.card.setAttribute("aria-current", "true");
 
-    runtime.elements.currentName.textContent = currentMap.name;
-    runtime.elements.art.style.setProperty("--map-color", currentMap.color);
     runtime.elements.progress.parentElement.style.setProperty("--next-map-color", nextMap.color);
-    runtime.elements.progress.style.setProperty("--current-map-color", currentMap.color);
     runtime.elements.nextName.textContent = nextMap.name;
+    runtime.renderedCurrentIndex = rotation.currentIndex;
 
-    updateHeroArtwork(runtime, currentMap, { instant });
-    runtime.currentMapColor = currentMap.color;
-    runtime.renderedCurrentMapId = currentMap.id;
+    if (runtime.renderedCurrentMapId !== currentMap.id) {
+      runtime.elements.currentName.textContent = currentMap.name;
+      runtime.elements.art.style.setProperty("--map-color", currentMap.color);
+      runtime.elements.progress.style.setProperty("--current-map-color", currentMap.color);
 
-    if (runtime === activeRuntime) {
-      document.documentElement.style.setProperty("--accent", currentMap.color);
+      updateHeroArtwork(runtime, currentMap, { instant });
+      runtime.currentMapColor = currentMap.color;
+      runtime.renderedCurrentMapId = currentMap.id;
+
+      if (runtime === activeRuntime) {
+        document.documentElement.style.setProperty("--accent", currentMap.color);
+      }
+    } else if (instant && runtime.activeHeroImage.dataset.source !== currentMap.id) {
+      updateHeroArtwork(runtime, currentMap, { instant: true });
     }
   } else if (instant && runtime.activeHeroImage.dataset.source !== currentMap.id) {
     updateHeroArtwork(runtime, currentMap, { instant: true });
@@ -1013,7 +1090,7 @@ function bindMapListEvents(runtime) {
     if (!map) return;
 
     if (button.dataset.action === "toggle-notification") {
-      void toggleMapNotification(runtime, map, button);
+      void toggleMapNotification(runtime, map);
     }
   });
 }
@@ -1379,7 +1456,7 @@ function createModeRuntime(mode, isInitialActive = false) {
     byId: new Map(mode.maps.map((map) => [map.id, map])),
     notificationMapIds: readModeNotifications(mode),
     mapEntries: [],
-    mapElements: new Map(),
+    renderedCurrentIndex: undefined,
     renderedCurrentMapId: undefined,
     currentMapColor: undefined,
     activeHeroImage: elements.currentImage,
@@ -1482,10 +1559,10 @@ if (clearNotificationsButton) {
       if (runtime.notificationMapIds.size === 0) continue;
       clearedCount += runtime.notificationMapIds.size;
       runtime.notificationMapIds.clear();
-      for (const [mapId, refs] of runtime.mapElements.entries()) {
-        const map = runtime.byId.get(mapId);
+      runtime.mapEntries.forEach((refs, index) => {
+        const map = runtime.mode.maps[index];
         if (map) syncNotificationButton(refs.notificationButton, map, false);
-      }
+      });
       saveModeNotifications(runtime);
       setStatus(runtime, "");
     }
