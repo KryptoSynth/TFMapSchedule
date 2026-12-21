@@ -1,11 +1,23 @@
 "use strict";
 
-const CACHE_NAME = "tf-map-schedule-v2";
+const APP_SHELL_CACHE_NAME = "tf-map-schedule-shell-v2";
+const MAP_ASSETS_CACHE_NAME = "tf-map-schedule-maps-v1";
+const ACTIVE_CACHES = new Set([APP_SHELL_CACHE_NAME, MAP_ASSETS_CACHE_NAME]);
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
   "./styles.css",
-  "./app.js",
+  "./js/constants.js",
+  "./js/storage.js",
+  "./js/schedule.js",
+  "./js/clock.js",
+  "./js/artwork.js",
+  "./js/notifications.js",
+  "./js/views/dom.js",
+  "./js/views/mode.js",
+  "./js/views/overview.js",
+  "./js/settings.js",
+  "./js/main.js",
   "./data.json",
   "./favicon.svg",
   "./manifest.webmanifest",
@@ -13,7 +25,7 @@ const APP_SHELL_URLS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(APP_SHELL_CACHE_NAME);
     await cache.addAll(APP_SHELL_URLS);
     await self.skipWaiting();
   })());
@@ -24,7 +36,7 @@ self.addEventListener("activate", (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key !== CACHE_NAME)
+        .filter((key) => !ACTIVE_CACHES.has(key))
         .map((key) => caches.delete(key)),
     );
     await self.clients.claim();
@@ -45,7 +57,7 @@ self.addEventListener("fetch", (event) => {
 
   if (isMapAsset) {
     event.respondWith((async () => {
-      const cache = await caches.open(CACHE_NAME);
+      const cache = await caches.open(MAP_ASSETS_CACHE_NAME);
       const cached = await cache.match(request);
       if (cached) return cached;
 
@@ -59,7 +71,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(APP_SHELL_CACHE_NAME);
     try {
       const response = await fetch(request);
       if (response.ok) {

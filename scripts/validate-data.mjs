@@ -1,5 +1,18 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+
+function listFilesRecursive(dir, baseDir = dir) {
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...listFilesRecursive(fullPath, baseDir));
+    } else if (entry.isFile()) {
+      files.push(path.relative(baseDir, fullPath).split(path.sep).join("/"));
+    }
+  }
+  return files;
+}
 
 const rootDir = path.resolve(import.meta.dirname, "..");
 let data;
@@ -25,6 +38,7 @@ if (typeof data.gameVersion !== "string" || !data.gameVersion.trim()) {
 }
 
 const mapIds = new Set();
+const expectedAssets = new Set();
 const assetDir = path.join(rootDir, "assets", "maps");
 const expectedSuffixes = [".jxl", ".webp", "-thumb.jxl", "-thumb.webp"];
 
@@ -46,9 +60,21 @@ for (const map of data.maps) {
   }
 
   for (const suffix of expectedSuffixes) {
-    const assetPath = path.join(assetDir, `${map.id}${suffix}`);
+    const fileName = `${map.id}${suffix}`;
+    expectedAssets.add(fileName);
+    const assetPath = path.join(assetDir, fileName);
     if (!existsSync(assetPath)) {
-      errors.push(`Missing asset file: assets/maps/${map.id}${suffix}`);
+      errors.push(`Missing asset file: assets/maps/${fileName}`);
+    }
+  }
+}
+
+if (!existsSync(assetDir)) {
+  errors.push("Missing directory: assets/maps");
+} else {
+  for (const entry of readdirSync(assetDir, { withFileTypes: true })) {
+    if (entry.isFile() && !expectedAssets.has(entry.name)) {
+      errors.push(`Orphan asset file: assets/maps/${entry.name}`);
     }
   }
 }
@@ -67,6 +93,15 @@ for (const mode of data.modes) {
   }
   panelIds.add(mode.panelId);
 
+  if (typeof mode.name !== "string" || !mode.name.trim()) {
+    errors.push(`Mode "${mode.id}" is missing a valid name.`);
+  }
+  if (
+    mode.navLabel !== undefined &&
+    (typeof mode.navLabel !== "string" || !mode.navLabel.trim())
+  ) {
+    errors.push(`Mode "${mode.id}" has invalid navLabel: ${mode.navLabel}`);
+  }
   if (
     mode.group !== undefined &&
     (typeof mode.group !== "string" || !mode.group.trim())
@@ -104,6 +139,61 @@ for (const mode of data.modes) {
   }
 }
 
+const jsDir = path.join(rootDir, "js");
+let jsFiles = [];
+if (!existsSync(jsDir)) {
+  errors.push("Missing directory: js");
+} else {
+  jsFiles = listFilesRecursive(jsDir);
+}
+
+const swPath = path.join(rootDir, "service-worker.js");
+let shellUrls = [];
+const shellPaths = new Set();
+const seenShellUrls = new Set();
+
+if (!existsSync(swPath)) {
+  errors.push("Missing file: service-worker.js");
+} else {
+  const swSource = readFileSync(swPath, "utf8");
+  const shellMatch = swSource.match(/const\s+APP_SHELL_URLS\s*=\s*\[([\s\S]*?)\]/);
+  if (!shellMatch) {
+    errors.push("Could not find APP_SHELL_URLS array in service-worker.js.");
+  } else {
+    const cleaned = shellMatch[1].replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    shellUrls = [...cleaned.matchAll(/"([^"]+)"|'([^']+)'/g)].map(
+      (match) => match[1] ?? match[2],
+    );
+
+    for (const entry of shellUrls) {
+      if (seenShellUrls.has(entry)) {
+        errors.push(`Duplicate APP_SHELL_URLS entry in service-worker.js: ${entry}`);
+        continue;
+      }
+      seenShellUrls.add(entry);
+
+      const resolved = path.resolve(rootDir, entry);
+      if (resolved !== rootDir && !resolved.startsWith(`${rootDir}${path.sep}`)) {
+        errors.push(`APP_SHELL_URLS entry escapes repository root: ${entry}`);
+        continue;
+      }
+      if (!existsSync(resolved)) {
+        errors.push(`Missing file referenced in service-worker.js APP_SHELL_URLS: ${entry}`);
+      }
+      if (resolved !== rootDir) {
+        shellPaths.add(path.relative(rootDir, resolved).split(path.sep).join("/"));
+      }
+    }
+  }
+}
+
+for (const relJsFile of jsFiles) {
+  const relPath = `js/${relJsFile}`;
+  if (!shellPaths.has(relPath)) {
+    errors.push(`File in js/ missing from service-worker.js APP_SHELL_URLS: ./${relPath}`);
+  }
+}
+
 if (errors.length > 0) {
   for (const error of errors) {
     console.error(`ERROR: ${error}`);
@@ -112,5 +202,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `Validated ${data.maps.length} maps (${data.maps.length * expectedSuffixes.length} assets) and ${data.modes.length} modes.`,
+  `Validated ${data.maps.length} maps (${expectedAssets.size} expected assets), ${data.modes.length} modes, and ${jsFiles.length} js/ files against ${shellUrls.length} APP_SHELL_URLS entries.`,
 );
