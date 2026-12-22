@@ -1,3 +1,21 @@
+@font-face {
+  font-family: "Saira";
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 50% 85%;
+  font-display: swap;
+  src: url("./assets/fonts/saira-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Saira";
+  font-style: italic;
+  font-weight: 400 900;
+  font-stretch: 50% 85%;
+  font-display: swap;
+  src: url("./assets/fonts/saira-italic.woff2") format("woff2");
+}
+
 html {
   scroll-padding-top: 110px;
 }

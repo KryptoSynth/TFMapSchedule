@@ -1,12 +1,14 @@
 "use strict";
 
-const APP_SHELL_CACHE_NAME = "tf-map-schedule-shell-v2";
+const APP_SHELL_CACHE_NAME = "tf-map-schedule-shell-v3";
 const MAP_ASSETS_CACHE_NAME = "tf-map-schedule-maps-v1";
 const ACTIVE_CACHES = new Set([APP_SHELL_CACHE_NAME, MAP_ASSETS_CACHE_NAME]);
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./assets/fonts/saira-normal.woff2",
+  "./assets/fonts/saira-italic.woff2",
   "./js/constants.js",
   "./js/storage.js",
   "./js/schedule.js",
@@ -54,10 +56,12 @@ self.addEventListener("fetch", (event) => {
   }
 
   const isMapAsset = requestUrl.pathname.includes("/assets/maps/");
+  const isFontAsset = requestUrl.pathname.includes("/assets/fonts/");
 
-  if (isMapAsset) {
+  if (isMapAsset || isFontAsset) {
+    const cacheName = isMapAsset ? MAP_ASSETS_CACHE_NAME : APP_SHELL_CACHE_NAME;
     event.respondWith((async () => {
-      const cache = await caches.open(MAP_ASSETS_CACHE_NAME);
+      const cache = await caches.open(cacheName);
       const cached = await cache.match(request);
       if (cached) return cached;
 

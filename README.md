@@ -6,9 +6,9 @@ A client-side map rotation tracker for THE FINALS with browser notifications sup
 
 - **Rotation data:** [Finals.id Companion App](https://finals.id/download)
 - **Original reference:** [PBmap](https://github.com/azeezfedille/PBmap) by [@azeezfedille](https://github.com/azeezfedille)
-- **Font:** [Saira](https://github.com/Omnibus-Type/Saira) by the **Saira Project Authors (Omnibus-Type)**, served remotely via [Google Fonts](https://fonts.google.com/specimen/Saira) under [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/saira/OFL.txt)
+- **Font:** [Saira](https://github.com/Omnibus-Type/Saira) by the **Saira Project Authors (Omnibus-Type)**, hosted locally as variable WOFF2 files in `assets/fonts/` (sourced from [Google Fonts](https://fonts.google.com/specimen/Saira)) under the [SIL Open Font License 1.1](assets/fonts/OFL.txt)
 - **Images:** Original map images are property of Embark Studios AB; re-encoded into [JPEG XL](https://github.com/libjxl/libjxl) (`--progressive`) and [WebP](https://imagemagick.org/)
 - **Time sync:** [UTCTime public UTC API](https://utctime.app/api)
-- **Development:** Largely developed with LLM assistance (Gemini 4 Hydrogen and GPT 6 Luna)
+- **Development:** Largely developed with LLM assistance (Google Gemini and OpenAI GPT)
 
 *Fan-made project, not affiliated with Embark Studios AB.*

@@ -139,14 +139,6 @@ for (const mode of data.modes) {
   }
 }
 
-const jsDir = path.join(rootDir, "js");
-let jsFiles = [];
-if (!existsSync(jsDir)) {
-  errors.push("Missing directory: js");
-} else {
-  jsFiles = listFilesRecursive(jsDir);
-}
-
 const swPath = path.join(rootDir, "service-worker.js");
 let shellUrls = [];
 const shellPaths = new Set();
@@ -187,10 +179,37 @@ if (!existsSync(swPath)) {
   }
 }
 
-for (const relJsFile of jsFiles) {
-  const relPath = `js/${relJsFile}`;
-  if (!shellPaths.has(relPath)) {
-    errors.push(`File in js/ missing from service-worker.js APP_SHELL_URLS: ./${relPath}`);
+function readDirectoryFiles(relDir) {
+  const fullDir = path.resolve(rootDir, relDir);
+  if (!existsSync(fullDir)) {
+    errors.push(`Missing directory: ${relDir}`);
+    return null;
+  }
+  return listFilesRecursive(fullDir);
+}
+
+const jsFiles = readDirectoryFiles("js") ?? [];
+const fontDirFiles = readDirectoryFiles("assets/fonts");
+const fontFiles = fontDirFiles?.filter((file) => file.endsWith(".woff2")) ?? [];
+
+if (fontDirFiles) {
+  if (fontFiles.length === 0) {
+    errors.push("No .woff2 font files found in assets/fonts/.");
+  }
+  if (!fontDirFiles.includes("OFL.txt")) {
+    errors.push("Missing font license file: assets/fonts/OFL.txt");
+  }
+}
+
+for (const [relDir, files, label] of [
+  ["js", jsFiles, "File in js/"],
+  ["assets/fonts", fontFiles, "Font file"],
+]) {
+  for (const relFile of files) {
+    const relPath = `${relDir}/${relFile}`;
+    if (!shellPaths.has(relPath)) {
+      errors.push(`${label} missing from service-worker.js APP_SHELL_URLS: ./${relPath}`);
+    }
   }
 }
 
@@ -202,5 +221,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `Validated ${data.maps.length} maps (${expectedAssets.size} expected assets), ${data.modes.length} modes, and ${jsFiles.length} js/ files against ${shellUrls.length} APP_SHELL_URLS entries.`,
+  `Validated ${data.maps.length} maps (${expectedAssets.size} expected assets), ${data.modes.length} modes, ${jsFiles.length} js/ files, and ${fontFiles.length} font file(s) against ${shellUrls.length} APP_SHELL_URLS entries.`,
 );
