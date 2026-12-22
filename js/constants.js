@@ -7,6 +7,7 @@ export const CLOCK_SYNC_SAMPLE_COUNT = 3;
 export const CLOCK_SYNC_TIMEOUT_MS = 8_000;
 export const HERO_PRELOAD_LEAD_MS = 15_000;
 export const STALE_NOTIFICATION_GRACE_MS = 60_000;
+export const VALID_LEAD_TIMES = [0, 60, 120];
 
 export const OVERVIEW_PANEL_ID = "overview";
 export const SETTINGS_PANEL_ID = "settings";

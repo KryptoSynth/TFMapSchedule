@@ -18,6 +18,7 @@ import { readAppSettings } from "./storage.js";
 import {
   buildModeShell,
   createModeRuntime,
+  ensureMapList,
   updateDocumentTitle,
 } from "./views/dom.js";
 import { renderModeRotation } from "./views/mode.js";
@@ -47,7 +48,7 @@ async function checkForScheduleUpdate() {
   lastScheduleCheckMs = nowMs;
 
   try {
-    const latest = await fetchScheduleData();
+    const latest = await fetchScheduleData({ bypassCache: true });
     if (JSON.stringify(latest) !== scheduleSignature) {
       window.location.reload();
     }
@@ -163,10 +164,8 @@ function showSelectedMode() {
     }
 
     if (activeRuntime) {
+      ensureMapList(activeRuntime);
       renderModeRotation(activeRuntime, now, ctx);
-      for (const image of activeRuntime.elements.mapList.querySelectorAll('img[loading="lazy"]')) {
-        image.removeAttribute("loading");
-      }
       if (activeRuntime.currentMapColor) {
         document.documentElement.style.setProperty("--accent", activeRuntime.currentMapColor);
       }
@@ -197,8 +196,19 @@ function getNextNotificationBoundaryDelayMs(now) {
   const leadMs = appSettings.leadTimeSec * 1000;
   for (const runtime of runtimesByPanelId.values()) {
     if (runtime.notificationMapIds.size === 0) continue;
-    const remainingMs = getRotation(runtime, now).remainingMs;
-    const targetDelayMs = leadMs > 0 && remainingMs > leadMs ? remainingMs - leadMs : remainingMs;
+    const rotation = getRotation(runtime, now);
+    let targetDelayMs;
+    if (leadMs > 0) {
+      if (rotation.remainingMs > leadMs) {
+        targetDelayMs = rotation.remainingMs - leadMs;
+      } else if (runtime.lastLeadNotificationSlot !== rotation.slot) {
+        targetDelayMs = 0;
+      } else {
+        targetDelayMs = rotation.remainingMs + Math.max(0, rotation.durationMs - leadMs);
+      }
+    } else {
+      targetDelayMs = rotation.remainingMs;
+    }
     if (targetDelayMs < minDelayMs) minDelayMs = targetDelayMs;
   }
   return Number.isFinite(minDelayMs) ? minDelayMs + 50 : null;
@@ -246,9 +256,7 @@ function runTick() {
     checkRotationNotifications(runtime, now, appSettings);
   }
   if (!document.hidden) {
-    const ctx = getViewContext(false);
-    if (activeRuntime) renderModeRotation(activeRuntime, now, ctx);
-    else if (ctx.overviewActive) renderOverview(now, ctx);
+    renderActiveView(now);
   }
   scheduleNextTick(now);
 }
@@ -263,28 +271,29 @@ settings = bindSettings({
   onScheduleChange: () => scheduleNextTick(),
   onTimeZoneChange: () => {
     updateTimeZoneFormatters(appSettings.timeZone);
-    const now = clock.getCurrentTime();
-    const ctx = getViewContext(false);
-    for (const runtime of runtimesByPanelId.values()) {
-      renderModeRotation(runtime, now, ctx);
-    }
-    renderOverview(now, ctx);
+    renderActiveView(clock.getCurrentTime());
   },
   onSyncClock: () => clock.synchronize({ force: true }),
 });
 
-const initialPanelId = getSelectedPanelId();
 const initialNow = clock.getCurrentTime();
 const onToggleNotification = (runtime, map) => {
   void toggleMapNotification(runtime, map);
 };
 for (const mode of modes) {
-  const runtime = createModeRuntime(mode, mode.panelId === initialPanelId, initialNow, onToggleNotification);
+  const runtime = createModeRuntime(mode, false, initialNow, onToggleNotification);
   runtimesByPanelId.set(mode.panelId, runtime);
 }
 
 if ("serviceWorker" in navigator) {
-  void getServiceWorkerRegistration().catch(() => {});
+  const registerServiceWorker = () => {
+    void getServiceWorkerRegistration().catch(() => {});
+  };
+  if (document.readyState === "complete") {
+    registerServiceWorker();
+  } else {
+    window.addEventListener("load", registerServiceWorker, { once: true });
+  }
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data?.type !== "navigate-hash") return;
     const nextHash = typeof event.data.hash === "string" ? event.data.hash : "";
@@ -318,13 +327,14 @@ document.addEventListener("visibilitychange", () => {
       checkRotationNotifications(runtime, syncedNow, appSettings);
     }
 
-    renderActiveView(syncedNow);
     scheduleNextTick(syncedNow);
   });
 });
 
-window.addEventListener("pageshow", () => {
-  void clock.synchronize({ force: true });
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) {
+    void clock.synchronize({ force: true });
+  }
 });
 
 window.addEventListener("online", () => {

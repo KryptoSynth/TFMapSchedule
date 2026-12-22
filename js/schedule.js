@@ -1,9 +1,8 @@
 import { SCHEDULE_DATA_URL } from "./constants.js";
 
-export async function fetchScheduleData() {
+export async function fetchScheduleData({ bypassCache = false } = {}) {
   const response = await fetch(SCHEDULE_DATA_URL, {
-    cache: "no-store",
-    headers: { Accept: "application/json" },
+    ...(bypassCache ? { cache: "no-store", headers: { Accept: "application/json" } } : {}),
     signal: AbortSignal.timeout(8_000),
   });
 

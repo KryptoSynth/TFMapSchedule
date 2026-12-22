@@ -1,8 +1,7 @@
-import { loadAndDecodeHeroImage, updateArtwork } from "../artwork.js";
+import { syncArtworkAndPreload } from "../artwork.js";
 import { formatCountdown, formatLocalTime } from "../clock.js";
-import { HERO_PRELOAD_LEAD_MS } from "../constants.js";
 import { getRotation, positiveModulo } from "../schedule.js";
-import { updateDocumentTitle } from "./dom.js";
+import { setText, updateDocumentTitle } from "./dom.js";
 
 export function renderModeRotation(runtime, now, ctx) {
   const { activeRuntime, instant = false } = ctx;
@@ -10,6 +9,8 @@ export function renderModeRotation(runtime, now, ctx) {
   const maps = runtime.mode.maps;
   const currentMap = maps[rotation.currentIndex];
   const nextMap = maps[(rotation.currentIndex + 1) % maps.length];
+  const mapChanged = runtime.renderedCurrentMapId !== currentMap.id;
+  const isInitial = !runtime.renderedCurrentMapId;
 
   if (runtime.renderedCurrentIndex !== rotation.currentIndex) {
     const previous = runtime.mapEntries[runtime.renderedCurrentIndex];
@@ -26,71 +27,44 @@ export function renderModeRotation(runtime, now, ctx) {
     runtime.elements.nextName.textContent = nextMap.name;
     runtime.renderedCurrentIndex = rotation.currentIndex;
 
-    if (runtime.renderedCurrentMapId !== currentMap.id) {
+    if (mapChanged) {
       runtime.elements.currentName.textContent = currentMap.name;
       runtime.elements.art.style.setProperty("--map-color", currentMap.color);
       runtime.elements.progress.style.setProperty("--current-map-color", currentMap.color);
-
-      updateArtwork(runtime.heroArtwork, currentMap, {
-        instant,
-        initialFetchPriority: runtime === activeRuntime ? "high" : "low",
-        isInitial: !runtime.renderedCurrentMapId,
-        isCurrent: () => runtime.renderedCurrentMapId === currentMap.id,
-      });
       runtime.currentMapColor = currentMap.color;
       runtime.renderedCurrentMapId = currentMap.id;
 
       if (runtime === activeRuntime) {
         document.documentElement.style.setProperty("--accent", currentMap.color);
       }
-    } else if (instant && runtime.heroArtwork.activeImage.dataset.source !== currentMap.id) {
-      updateArtwork(runtime.heroArtwork, currentMap, {
-        instant: true,
-        isCurrent: () => runtime.renderedCurrentMapId === currentMap.id,
-      });
-    }
-  } else if (instant && runtime.heroArtwork.activeImage.dataset.source !== currentMap.id) {
-    updateArtwork(runtime.heroArtwork, currentMap, {
-      instant: true,
-      isCurrent: () => runtime.renderedCurrentMapId === currentMap.id,
-    });
-  }
-
-  if (
-    !document.hidden &&
-    runtime === activeRuntime &&
-    rotation.remainingMs <= HERO_PRELOAD_LEAD_MS &&
-    runtime.heroArtwork.activeImage.dataset.source === currentMap.id
-  ) {
-    const { currentImage, nextImage } = runtime.heroArtwork;
-    const inactiveImage = runtime.heroArtwork.activeImage === currentImage ? nextImage : currentImage;
-    if (inactiveImage.dataset.source !== nextMap.id) {
-      void loadAndDecodeHeroImage(inactiveImage, nextMap).catch(() => {});
     }
   }
 
-  const nextText = formatCountdown(rotation.remainingMs);
-  if (runtime.elements.nextCountdown.textContent !== nextText) {
-    runtime.elements.nextCountdown.textContent = nextText;
-  }
+  syncArtworkAndPreload(runtime.heroArtwork, currentMap, nextMap, {
+    mapChanged,
+    instant,
+    initialFetchPriority: runtime === activeRuntime ? "high" : "low",
+    isInitial,
+    isCurrent: () => runtime.renderedCurrentMapId === currentMap.id,
+    remainingMs: rotation.remainingMs,
+    canPreload: !document.hidden && runtime === activeRuntime,
+  });
+
+  setText(runtime.elements.nextCountdown, formatCountdown(rotation.remainingMs));
   runtime.elements.progress.value = rotation.progress;
 
   const { mapEntries } = runtime;
   const count = mapEntries.length;
   for (let i = 0; i < count; i += 1) {
     const distance = positiveModulo(i - rotation.currentIndex, count);
-    const isCurrent = distance === 0;
-    const timeToTurn = isCurrent
-      ? rotation.remainingMs
-      : rotation.remainingMs + (distance - 1) * rotation.durationMs;
-    const localTimeText = formatLocalTime(now + timeToTurn);
-
-    const countdownText = isCurrent
-      ? "Active now"
-      : `Active in ${formatCountdown(timeToTurn)} · ${localTimeText}`;
-    if (mapEntries[i].countdown.textContent !== countdownText) {
-      mapEntries[i].countdown.textContent = countdownText;
+    let countdownText;
+    if (distance === 0) {
+      countdownText = "Active now";
+    } else {
+      const timeToTurn = rotation.remainingMs + (distance - 1) * rotation.durationMs;
+      countdownText = `Active in ${formatCountdown(timeToTurn)} · ${formatLocalTime(now + timeToTurn)}`;
     }
+    setText(mapEntries[i].countdown, countdownText);
   }
 
   if (runtime === activeRuntime) {

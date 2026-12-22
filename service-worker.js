@@ -1,8 +1,14 @@
 "use strict";
 
-const APP_SHELL_CACHE_NAME = "tf-map-schedule-shell-v3";
+const APP_SHELL_CACHE_NAME = "tf-map-schedule-shell-v5";
+const SCHEDULE_DATA_CACHE_NAME = "tf-map-schedule-data-v1";
 const MAP_ASSETS_CACHE_NAME = "tf-map-schedule-maps-v1";
-const ACTIVE_CACHES = new Set([APP_SHELL_CACHE_NAME, MAP_ASSETS_CACHE_NAME]);
+const SCHEDULE_DATA_URL = "./data.json";
+const ACTIVE_CACHES = new Set([
+  APP_SHELL_CACHE_NAME,
+  SCHEDULE_DATA_CACHE_NAME,
+  MAP_ASSETS_CACHE_NAME,
+]);
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
@@ -20,15 +26,82 @@ const APP_SHELL_URLS = [
   "./js/views/overview.js",
   "./js/settings.js",
   "./js/main.js",
-  "./data.json",
   "./favicon.svg",
   "./manifest.webmanifest",
 ];
 
+function isInScope(url, scopeUrl) {
+  return url.origin === scopeUrl.origin && url.pathname.startsWith(scopeUrl.pathname);
+}
+
+function respondWithCache(
+  event,
+  cacheName,
+  { staleWhileRevalidate = false, networkFirst = false, cacheOnMiss = true } = {},
+) {
+  const { request } = event;
+  let backgroundTask;
+
+  const responsePromise = (async () => {
+    const cache = await caches.open(cacheName);
+    const saveToCache = (response, clone = true) => {
+      if (!response.ok) return undefined;
+      return cache.put(request, clone ? response.clone() : response).catch(() => {});
+    };
+
+    let cached = null;
+    if (!networkFirst) {
+      cached = await cache.match(request);
+      if (cached) {
+        if (staleWhileRevalidate) {
+          const revalidateRequest = request.mode === "navigate"
+            ? new Request(request.url, { cache: "no-cache", credentials: "same-origin" })
+            : new Request(request, { cache: "no-cache" });
+          backgroundTask = fetch(revalidateRequest)
+            .then((response) => saveToCache(response, false))
+            .catch(() => {});
+        }
+        return cached;
+      }
+    }
+
+    try {
+      const response = await fetch(request);
+      if (networkFirst) {
+        await saveToCache(response);
+      } else if (cacheOnMiss) {
+        backgroundTask = saveToCache(response);
+      }
+      return response;
+    } catch {
+      if (networkFirst) {
+        cached = await cache.match(request);
+        if (cached) return cached;
+      }
+      if (request.mode === "navigate" && cacheName === APP_SHELL_CACHE_NAME) {
+        const fallback = await cache.match("./index.html");
+        if (fallback) return fallback;
+      }
+      throw new Error("Network unavailable and resource not cached.");
+    }
+  })();
+
+  event.respondWith(responsePromise);
+  event.waitUntil(responsePromise.then(() => backgroundTask, () => {}));
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(APP_SHELL_CACHE_NAME);
-    await cache.addAll(APP_SHELL_URLS);
+    const [shellCache, dataCache] = await Promise.all([
+      caches.open(APP_SHELL_CACHE_NAME),
+      caches.open(SCHEDULE_DATA_CACHE_NAME),
+    ]);
+    await shellCache.addAll(
+      APP_SHELL_URLS.map((url) => new Request(url, { cache: "reload" })),
+    );
+    if (!(await dataCache.match(SCHEDULE_DATA_URL))) {
+      await dataCache.add(new Request(SCHEDULE_DATA_URL, { cache: "reload" })).catch(() => {});
+    }
     await self.skipWaiting();
   })());
 });
@@ -51,47 +124,28 @@ self.addEventListener("fetch", (event) => {
 
   const requestUrl = new URL(request.url);
   const scopeUrl = new URL(self.registration.scope);
-  if (requestUrl.origin !== scopeUrl.origin || !requestUrl.pathname.startsWith(scopeUrl.pathname)) {
-    return;
-  }
+  if (!isInScope(requestUrl, scopeUrl)) return;
 
   const isMapAsset = requestUrl.pathname.includes("/assets/maps/");
-  const isFontAsset = requestUrl.pathname.includes("/assets/fonts/");
-
-  if (isMapAsset || isFontAsset) {
-    const cacheName = isMapAsset ? MAP_ASSETS_CACHE_NAME : APP_SHELL_CACHE_NAME;
-    event.respondWith((async () => {
-      const cache = await caches.open(cacheName);
-      const cached = await cache.match(request);
-      if (cached) return cached;
-
-      const response = await fetch(request);
-      if (response.ok) {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    })());
+  if (isMapAsset) {
+    respondWithCache(event, MAP_ASSETS_CACHE_NAME);
     return;
   }
 
-  event.respondWith((async () => {
-    const cache = await caches.open(APP_SHELL_CACHE_NAME);
-    try {
-      const response = await fetch(request);
-      if (response.ok) {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    } catch {
-      const cached = await cache.match(request);
-      if (cached) return cached;
-      if (request.mode === "navigate") {
-        const fallback = await cache.match("./index.html");
-        if (fallback) return fallback;
-      }
-      throw new Error("Network unavailable and resource not cached.");
-    }
-  })());
+  const dataUrl = new URL(SCHEDULE_DATA_URL, self.registration.scope);
+  const isScheduleData =
+    requestUrl.pathname === dataUrl.pathname && requestUrl.search === dataUrl.search;
+  if (isScheduleData) {
+    respondWithCache(event, SCHEDULE_DATA_CACHE_NAME, {
+      staleWhileRevalidate: true,
+      networkFirst: request.cache === "no-store",
+    });
+    return;
+  }
+
+  respondWithCache(event, APP_SHELL_CACHE_NAME, {
+    cacheOnMiss: false,
+  });
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -106,10 +160,7 @@ self.addEventListener("notificationclick", (event) => {
     targetUrl = scopeUrl;
   }
 
-  if (
-    targetUrl.origin !== scopeUrl.origin ||
-    !targetUrl.pathname.startsWith(scopeUrl.pathname)
-  ) {
+  if (!isInScope(targetUrl, scopeUrl)) {
     targetUrl = scopeUrl;
   }
 
@@ -130,10 +181,7 @@ self.addEventListener("notificationclick", (event) => {
         continue;
       }
 
-      if (
-        clientUrl.origin !== scopeUrl.origin ||
-        !clientUrl.pathname.startsWith(scopeUrl.pathname)
-      ) {
+      if (!isInScope(clientUrl, scopeUrl)) {
         continue;
       }
 

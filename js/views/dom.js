@@ -1,36 +1,56 @@
-import { createHeroPicture, createOverviewThumbPicture } from "../artwork.js";
+import {
+  createArtworkState,
+  createHeroPicture,
+  createOverviewThumbPicture,
+  createPicture,
+} from "../artwork.js";
 import { formatCountdown } from "../clock.js";
 import { OVERVIEW_PANEL_ID, SETTINGS_PANEL_ID } from "../constants.js";
 import { getRotation } from "../schedule.js";
 import { readModeNotifications } from "../storage.js";
 
+export function setText(element, text) {
+  if (element.textContent !== text) {
+    element.textContent = text;
+  }
+}
+
+function createNavLink(href, label, { isCurrent = false } = {}) {
+  const link = document.createElement("a");
+  link.className = "mode-link";
+  link.href = href;
+  link.textContent = label;
+  if (isCurrent) link.setAttribute("aria-current", "page");
+  return link;
+}
+
+function createProgress(modeName) {
+  const progress = document.createElement("progress");
+  progress.max = 100;
+  progress.value = 0;
+  progress.setAttribute("aria-label", `${modeName} map rotation progress`);
+  return progress;
+}
+
 export function updateDocumentTitle(now, { activeRuntime, selectedPanelId, dynamicTitle, defaultTitle }) {
-  if (!dynamicTitle) {
-    if (document.title !== defaultTitle) {
-      document.title = defaultTitle;
+  let nextTitle = defaultTitle;
+  if (dynamicTitle) {
+    if (activeRuntime) {
+      const rotation = getRotation(activeRuntime, now);
+      const currentMap = activeRuntime.mode.maps[rotation.currentIndex];
+      if (currentMap) {
+        nextTitle = `${formatCountdown(rotation.remainingMs)} ${currentMap.name} · ${activeRuntime.mode.name}`;
+      }
+    } else if (selectedPanelId === OVERVIEW_PANEL_ID) {
+      nextTitle = `Overview · ${defaultTitle}`;
+    } else if (selectedPanelId === SETTINGS_PANEL_ID) {
+      nextTitle = `Settings · ${defaultTitle}`;
     }
-    return;
   }
 
-  if (activeRuntime) {
-    const rotation = getRotation(activeRuntime, now);
-    const currentMap = activeRuntime.mode.maps[rotation.currentIndex];
-    if (currentMap) {
-      document.title = `${formatCountdown(rotation.remainingMs)} ${currentMap.name} · ${activeRuntime.mode.name}`;
-      return;
-    }
+  if (document.title !== nextTitle) {
+    document.title = nextTitle;
   }
-
-  if (selectedPanelId === OVERVIEW_PANEL_ID) {
-    document.title = `Overview · ${defaultTitle}`;
-    return;
-  }
-  if (selectedPanelId === SETTINGS_PANEL_ID) {
-    document.title = `Settings · ${defaultTitle}`;
-    return;
-  }
-
-  document.title = defaultTitle;
 }
 
 export function syncNotificationButton(button, map, enabled) {
@@ -75,26 +95,20 @@ export function makeNotificationButton(map) {
   return button;
 }
 
-function createMapCard(map, eager = true) {
+function createMapCard(map) {
   const card = document.createElement("article");
   card.className = "map-card";
   if (map.color) card.style.setProperty("--map-color", map.color);
 
   const thumbnail = document.createElement("span");
   thumbnail.className = "map-thumbnail";
-
-  const picture = document.createElement("picture");
-  const jxlSource = document.createElement("source");
-  jxlSource.type = "image/jxl";
-  jxlSource.srcset = `./assets/maps/${map.id}-thumb.jxl`;
-
-  const image = document.createElement("img");
-  image.src = `./assets/maps/${map.id}-thumb.webp`;
-  image.alt = "";
-  image.decoding = "async";
-  if (!eager) image.loading = "lazy";
-  image.addEventListener("error", () => image.remove(), { once: true });
-  picture.append(jxlSource, image);
+  const { picture } = createPicture({
+    srcset: `./assets/maps/${map.id}-thumb.jxl`,
+    src: `./assets/maps/${map.id}-thumb.webp`,
+    decoding: "async",
+    onError: (event) => event.currentTarget.remove(),
+    errorOnce: true,
+  });
   thumbnail.append(picture);
 
   const name = document.createElement("h3");
@@ -126,16 +140,18 @@ function createMapCard(map, eager = true) {
   };
 }
 
-function buildMapList(runtime, eager = true) {
+export function ensureMapList(runtime) {
+  if (runtime.mapListBuilt) return;
   const fragment = document.createDocumentFragment();
   for (const map of runtime.mode.maps) {
-    const refs = createMapCard(map, eager);
+    const refs = createMapCard(map);
     syncNotificationButton(refs.notificationButton, map, runtime.notificationMapIds.has(map.id));
 
     runtime.mapEntries.push(refs);
     fragment.append(refs.card);
   }
   runtime.elements.mapList.replaceChildren(fragment);
+  runtime.mapListBuilt = true;
 }
 
 function createModePanelElement(mode) {
@@ -187,11 +203,8 @@ function createModePanelElement(mode) {
   nextCountdown.textContent = "--:--";
   headingRow.append(nextCol, nextCountdown);
 
-  const progress = document.createElement("progress");
-  progress.max = 100;
-  progress.value = 0;
+  const progress = createProgress(mode.name);
   progress.dataset.progress = "";
-  progress.setAttribute("aria-label", `${mode.name} map rotation progress`);
   rotationInfo.append(headingRow, progress);
   rotationPanel.append(rotationArt, rotationInfo);
 
@@ -265,10 +278,7 @@ function createOverviewPanelElement(modes) {
     timer.textContent = "--:--";
     infoRow.append(nextText, timer);
 
-    const progress = document.createElement("progress");
-    progress.max = 100;
-    progress.value = 0;
-    progress.setAttribute("aria-label", `${mode.name} map rotation progress`);
+    const progress = createProgress(mode.name);
     footer.append(infoRow, progress);
 
     card.append(art, footer);
@@ -276,12 +286,7 @@ function createOverviewPanelElement(modes) {
 
     overviewCardsByModeId.set(mode.id, {
       card,
-      artwork: {
-        currentImage: firstThumb.image,
-        nextImage: secondThumb.image,
-        activeImage: firstThumb.image,
-        request: 0,
-      },
+      artwork: createArtworkState(firstThumb.image, secondThumb.image),
       currentName,
       timer,
       nextText,
@@ -301,29 +306,15 @@ export function buildModeShell({ modeNav, modePanelsContainer, settingsPanel, mo
   const { overviewPanel, overviewCardsByModeId } = createOverviewPanelElement(modes);
   panelFragment.append(overviewPanel);
 
-  const overviewLink = document.createElement("a");
-  overviewLink.className = "mode-link";
-  overviewLink.href = `#${OVERVIEW_PANEL_ID}`;
-  overviewLink.textContent = "Overview";
-  overviewLink.setAttribute("aria-current", "page");
-  navFragment.append(overviewLink);
+  navFragment.append(createNavLink(`#${OVERVIEW_PANEL_ID}`, "Overview", { isCurrent: true }));
 
   for (const mode of modes) {
-    const link = document.createElement("a");
-    link.className = "mode-link";
-    link.href = `#${mode.panelId}`;
-    link.textContent = mode.navLabel;
-    navFragment.append(link);
-
+    navFragment.append(createNavLink(`#${mode.panelId}`, mode.navLabel));
     panelFragment.append(createModePanelElement(mode));
   }
 
   if (settingsPanel) {
-    const settingsLink = document.createElement("a");
-    settingsLink.className = "mode-link";
-    settingsLink.href = `#${SETTINGS_PANEL_ID}`;
-    settingsLink.textContent = "Settings";
-    navFragment.append(settingsLink);
+    navFragment.append(createNavLink(`#${SETTINGS_PANEL_ID}`, "Settings"));
   }
 
   modeNav.replaceChildren(navFragment);
@@ -358,8 +349,6 @@ export function createModeRuntime(mode, isInitialActive, now, onToggleNotificati
   const elements = {
     panel,
     art: panel.querySelector(".rotation-art"),
-    currentImage: heroImages[0],
-    nextImage: heroImages[1],
     currentName: panel.querySelector("[data-current-name]"),
     nextName: panel.querySelector("[data-next-name]"),
     nextCountdown: panel.querySelector("[data-next-countdown]"),
@@ -368,34 +357,23 @@ export function createModeRuntime(mode, isInitialActive, now, onToggleNotificati
     status: panel.querySelector("[data-status]"),
   };
 
-  for (const image of heroImages) {
-    image.addEventListener("error", () => {
-      delete image.dataset.source;
-      image.classList.remove("is-visible");
-    });
-  }
-
   const runtime = {
     mode,
     byId: new Map(mode.maps.map((map) => [map.id, map])),
     notificationMapIds: readModeNotifications(mode),
     mapEntries: [],
+    mapListBuilt: false,
     renderedCurrentIndex: undefined,
     renderedCurrentMapId: undefined,
     currentMapColor: undefined,
-    heroArtwork: {
-      currentImage: elements.currentImage,
-      nextImage: elements.nextImage,
-      activeImage: elements.currentImage,
-      request: 0,
-    },
+    heroArtwork: createArtworkState(heroImages[0], heroImages[1]),
     elements,
   };
 
   runtime.lastNotificationSlot = getRotation(runtime, now).slot;
   runtime.lastLeadNotificationSlot = runtime.lastNotificationSlot;
 
-  buildMapList(runtime, isInitialActive);
+  if (isInitialActive) ensureMapList(runtime);
   bindMapListEvents(runtime, onToggleNotification);
 
   return runtime;

@@ -7,8 +7,11 @@ import {
 
 let localTimeFormatter = null;
 let longTimeZoneFormatter = null;
+const localTimeCache = new Map();
+const MAX_LOCAL_TIME_CACHE_SIZE = 256;
 
 export function updateTimeZoneFormatters(timeZoneSetting) {
+  localTimeCache.clear();
   const timeZone = timeZoneSetting !== "auto" ? timeZoneSetting : undefined;
   localTimeFormatter = new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
@@ -33,6 +36,10 @@ export function formatCountdown(milliseconds) {
 }
 
 export function formatLocalTime(epochMs) {
+  const minuteKey = Math.floor(epochMs / 60_000);
+  const cached = localTimeCache.get(minuteKey);
+  if (cached !== undefined) return cached;
+
   const date = new Date(epochMs);
   const parts = localTimeFormatter.formatToParts(date);
   const tzPart = parts.find((part) => part.type === "timeZoneName");
@@ -49,7 +56,12 @@ export function formatLocalTime(epochMs) {
     }
   }
 
-  return parts.map((part) => part.value).join("");
+  const formatted = parts.map((part) => part.value).join("");
+  if (localTimeCache.size >= MAX_LOCAL_TIME_CACHE_SIZE) {
+    localTimeCache.clear();
+  }
+  localTimeCache.set(minuteKey, formatted);
+  return formatted;
 }
 
 async function fetchClockSample(sampleIndex) {

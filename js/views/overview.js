@@ -1,8 +1,7 @@
-import { loadAndDecodeHeroImage, updateArtwork } from "../artwork.js";
+import { syncArtworkAndPreload } from "../artwork.js";
 import { formatCountdown, formatLocalTime } from "../clock.js";
-import { HERO_PRELOAD_LEAD_MS } from "../constants.js";
 import { getRotation } from "../schedule.js";
-import { updateDocumentTitle } from "./dom.js";
+import { setText, updateDocumentTitle } from "./dom.js";
 
 export function renderOverview(now, ctx) {
   const { runtimesByPanelId, overviewCardsByModeId, overviewActive, instant = false } = ctx;
@@ -15,50 +14,30 @@ export function renderOverview(now, ctx) {
     const maps = runtime.mode.maps;
     const currentMap = maps[rotation.currentIndex];
     const nextMap = maps[(rotation.currentIndex + 1) % maps.length];
+    const mapChanged = refs.renderedMapId !== currentMap.id;
+    const isInitial = !refs.renderedMapId;
 
-    if (refs.renderedMapId !== currentMap.id) {
+    if (mapChanged) {
       refs.currentName.textContent = currentMap.name;
       refs.card.style.setProperty("--map-color", currentMap.color);
       refs.card.style.setProperty("--next-map-color", nextMap.color);
       refs.progress.style.setProperty("--current-map-color", currentMap.color);
       refs.progress.style.setProperty("--next-map-color", nextMap.color);
-      updateArtwork(refs.artwork, currentMap, {
-        suffix: "-thumb",
-        instant,
-        isInitial: !refs.renderedMapId,
-        isCurrent: () => refs.renderedMapId === currentMap.id,
-      });
       refs.renderedMapId = currentMap.id;
-    } else if (instant && refs.artwork.activeImage.dataset.source !== currentMap.id) {
-      updateArtwork(refs.artwork, currentMap, {
-        suffix: "-thumb",
-        instant: true,
-        isCurrent: () => refs.renderedMapId === currentMap.id,
-      });
     }
 
-    if (
-      !document.hidden &&
-      overviewActive &&
-      rotation.remainingMs <= HERO_PRELOAD_LEAD_MS &&
-      refs.artwork.activeImage.dataset.source === currentMap.id
-    ) {
-      const { currentImage, nextImage } = refs.artwork;
-      const inactiveImage = refs.artwork.activeImage === currentImage ? nextImage : currentImage;
-      if (inactiveImage.dataset.source !== nextMap.id) {
-        void loadAndDecodeHeroImage(inactiveImage, nextMap, "-thumb").catch(() => {});
-      }
-    }
+    syncArtworkAndPreload(refs.artwork, currentMap, nextMap, {
+      mapChanged,
+      suffix: "-thumb",
+      instant,
+      isInitial,
+      isCurrent: () => refs.renderedMapId === currentMap.id,
+      remainingMs: rotation.remainingMs,
+      canPreload: !document.hidden && overviewActive,
+    });
 
-    const countdown = formatCountdown(rotation.remainingMs);
-    if (refs.timer.textContent !== countdown) {
-      refs.timer.textContent = countdown;
-    }
-
-    const nextLine = `Up Next: ${nextMap.name} · ${formatLocalTime(now + rotation.remainingMs)}`;
-    if (refs.nextText.textContent !== nextLine) {
-      refs.nextText.textContent = nextLine;
-    }
+    setText(refs.timer, formatCountdown(rotation.remainingMs));
+    setText(refs.nextText, `Up Next: ${nextMap.name} · ${formatLocalTime(now + rotation.remainingMs)}`);
     refs.progress.value = rotation.progress;
   }
 

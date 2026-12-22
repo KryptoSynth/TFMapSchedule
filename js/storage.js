@@ -1,4 +1,4 @@
-import { STORAGE_KEY } from "./constants.js";
+import { STORAGE_KEY, VALID_LEAD_TIMES } from "./constants.js";
 
 export function readStorage(key) {
   try {
@@ -47,7 +47,7 @@ export function readAppSettings() {
   const leadTimeSec = Number(saved?.leadTimeSec);
   return {
     dynamicTitle: saved?.dynamicTitle !== false,
-    leadTimeSec: [0, 60, 120].includes(leadTimeSec) ? leadTimeSec : 0,
+    leadTimeSec: VALID_LEAD_TIMES.includes(leadTimeSec) ? leadTimeSec : 0,
     soundAlert: saved?.soundAlert === true,
     timeZone: isValidTimeZone(saved?.timeZone) ? saved.timeZone : "auto",
   };

@@ -68,6 +68,7 @@ export function setStatus(runtime, message = "") {
 }
 
 export function getModeMapButtons(runtime, mapId) {
+  if (!runtime.mapListBuilt) return [];
   return runtime.mode.maps.flatMap((entryMap, index) =>
     entryMap.id === mapId ? [runtime.mapEntries[index].notificationButton] : [],
   );
@@ -114,16 +115,33 @@ async function ensureNotificationRegistration(statusElement) {
   return registration;
 }
 
+function applyMapNotificationState(runtime, map, enabled) {
+  if (enabled) runtime.notificationMapIds.add(map.id);
+  else runtime.notificationMapIds.delete(map.id);
+  syncModeNotificationButtons(runtime, map, enabled);
+
+  const verb = enabled ? "enabled" : "disabled";
+  const message = saveModeNotifications(runtime)
+    ? `Notifications ${verb} for ${map.name}.`
+    : `Notifications ${verb}, but this browser could not save the preference.`;
+  setStatus(runtime, message);
+}
+
+async function showRotationNotification(registration, { body, tag, hash, soundAlert }) {
+  await registration.showNotification("THE FINALS map rotation", {
+    body,
+    icon: new URL("./favicon.svg", registration.scope).href,
+    tag,
+    data: {
+      url: new URL(`#${hash}`, registration.scope).href,
+    },
+  });
+  playNotificationChime(soundAlert);
+}
+
 export async function toggleMapNotification(runtime, map) {
   if (runtime.notificationMapIds.has(map.id)) {
-    runtime.notificationMapIds.delete(map.id);
-    syncModeNotificationButtons(runtime, map, false);
-
-    if (!saveModeNotifications(runtime)) {
-      setStatus(runtime, "Notifications disabled, but this browser could not save the preference.");
-    } else {
-      setStatus(runtime, `Notifications disabled for ${map.name}.`);
-    }
+    applyMapNotificationState(runtime, map, false);
     return;
   }
 
@@ -134,14 +152,7 @@ export async function toggleMapNotification(runtime, map) {
     const registration = await ensureNotificationRegistration(runtime.elements.status);
     if (!registration) return;
 
-    runtime.notificationMapIds.add(map.id);
-    syncModeNotificationButtons(runtime, map, true);
-
-    if (!saveModeNotifications(runtime)) {
-      setStatus(runtime, "Notifications enabled, but this browser could not save the preference.");
-    } else {
-      setStatus(runtime, `Notifications enabled for ${map.name}.`);
-    }
+    applyMapNotificationState(runtime, map, true);
   } catch {
     setStatus(runtime, "Could not enable service-worker notifications. Check site permissions and reload.");
   } finally {
@@ -156,16 +167,12 @@ export async function sendTestNotification(button, statusElement, { soundAlert }
     const registration = await ensureNotificationRegistration(statusElement);
     if (!registration) return;
 
-    await registration.showNotification("THE FINALS map rotation", {
+    await showRotationNotification(registration, {
       body: "Test notification: browser notifications are working.",
-      icon: new URL("./favicon.svg", registration.scope).href,
       tag: "the-finals-test-notification",
-      data: {
-        url: new URL(`#${SETTINGS_PANEL_ID}`, registration.scope).href,
-      },
+      hash: SETTINGS_PANEL_ID,
+      soundAlert,
     });
-
-    playNotificationChime(soundAlert);
     setStatusMessage(statusElement, "Test notification sent.");
   } catch {
     setStatusMessage(
@@ -184,15 +191,12 @@ async function notifyMapActive(runtime, map, slot, bodyText, { soundAlert }) {
   try {
     const registration = await getServiceWorkerRegistration();
 
-    await registration.showNotification("THE FINALS map rotation", {
+    await showRotationNotification(registration, {
       body: bodyText || `${map.name} is now active in ${runtime.mode.name}.`,
-      icon: new URL("./favicon.svg", registration.scope).href,
       tag: `the-finals-${runtime.mode.id}-${slot}`,
-      data: {
-        url: new URL(`#${runtime.mode.panelId}`, registration.scope).href,
-      },
+      hash: runtime.mode.panelId,
+      soundAlert,
     });
-    playNotificationChime(soundAlert);
   } catch {
     setStatus(runtime, "Could not display the browser notification.");
   }

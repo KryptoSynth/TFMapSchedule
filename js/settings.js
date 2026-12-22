@@ -1,4 +1,4 @@
-import { FALLBACK_TIME_ZONES } from "./constants.js";
+import { FALLBACK_TIME_ZONES, VALID_LEAD_TIMES } from "./constants.js";
 import {
   playNotificationChime,
   sendTestNotification,
@@ -98,7 +98,7 @@ export function bindSettings({
   if (leadTimeSelect) {
     leadTimeSelect.addEventListener("change", () => {
       const value = Number(leadTimeSelect.value);
-      appSettings.leadTimeSec = [0, 60, 120].includes(value) ? value : 0;
+      appSettings.leadTimeSec = VALID_LEAD_TIMES.includes(value) ? value : 0;
       saveAppSettings(appSettings);
       onScheduleChange();
       setStatusMessage(settingsStatusElement, "Notification offset updated.");

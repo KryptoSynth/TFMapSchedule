@@ -20,12 +20,6 @@ html {
   scroll-padding-top: 110px;
 }
 
-@property --accent {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #e9ff68;
-}
-
 :root {
   color-scheme: dark;
   font-family: "Saira", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -159,23 +153,33 @@ p {
   text-transform: uppercase;
 }
 
-.rotation-panel {
+.rotation-panel,
+.overview-card {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--panel);
 }
 
-.rotation-art {
-  --map-color: #55b7ff;
+.rotation-art,
+.overview-card-art {
   position: relative;
-  min-height: 400px;
-  padding: 26px 30px 10px 10px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   overflow: hidden;
   border-left: 5px solid var(--map-color);
+}
+
+.rotation-info,
+.overview-card-footer {
+  border-left: 5px solid var(--next-map-color, #55b7ff);
+}
+
+.rotation-art {
+  --map-color: #55b7ff;
+  min-height: 400px;
+  padding: 26px 30px 10px 10px;
   background: radial-gradient(ellipse at 80% 5%, color-mix(in srgb, var(--map-color) 75%, transparent), transparent 53%),
     linear-gradient(125deg, #111923, color-mix(in srgb, var(--map-color) 42%, #141923));
 }
@@ -191,6 +195,16 @@ p {
   content: "";
 }
 
+.hero-image,
+.overview-card-art .map-thumbnail img {
+  opacity: 0;
+}
+
+.hero-image.is-visible,
+.overview-card-art .map-thumbnail img.is-visible {
+  opacity: 1;
+}
+
 .hero-image {
   position: absolute;
   inset: 0;
@@ -199,11 +213,6 @@ p {
   height: 100%;
   object-fit: cover;
   object-position: center 66.67%;
-  opacity: 0;
-}
-
-.hero-image.is-visible {
-  opacity: 1;
 }
 
 .rotation-copy {
@@ -246,7 +255,6 @@ p {
 
 .rotation-info {
   padding: 0px 12px 5px;
-  border-left: 5px solid var(--next-map-color, #55b7ff);
 }
 
 .rotation-heading-row {
@@ -330,24 +338,14 @@ progress::-moz-progress-bar {
   min-height: 180px;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
   color: var(--text);
   text-decoration: none;
 }
 
 .overview-card-art {
-  position: relative;
   flex: 1 1 auto;
   min-height: 82px;
   padding: 14px 16px 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  overflow: hidden;
-  border-left: 5px solid var(--map-color);
 }
 
 .overview-card-art::before {
@@ -364,14 +362,6 @@ progress::-moz-progress-bar {
 .overview-card-art .map-thumbnail picture {
   position: absolute;
   inset: 0;
-}
-
-.overview-card-art .map-thumbnail img {
-  opacity: 0;
-}
-
-.overview-card-art .map-thumbnail img.is-visible {
-  opacity: 1;
 }
 
 .overview-card-art> :not(.map-thumbnail) {
@@ -402,7 +392,6 @@ progress::-moz-progress-bar {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-left: 5px solid var(--next-map-color, #55b7ff);
   background: var(--panel);
 }
 
@@ -783,7 +772,8 @@ progress::-moz-progress-bar {
     border-color: var(--map-color);
   }
 
-  .notification-button:hover:not(:disabled) {
+  .notification-button:hover:not(:disabled),
+  .action-button-muted:hover:not(:disabled) {
     border-color: #657181;
     background: #303a47;
     color: var(--text);
@@ -793,12 +783,6 @@ progress::-moz-progress-bar {
     background: var(--accent);
     color: #171b12;
   }
-
-  .action-button-muted:hover:not(:disabled) {
-    border-color: #657181;
-    background: #303a47;
-    color: var(--text);
-  }
 }
 
 .mode-link:active {
@@ -806,7 +790,8 @@ progress::-moz-progress-bar {
   color: var(--text);
 }
 
-.notification-button:active:not(:disabled) {
+.notification-button:active:not(:disabled),
+.action-button-muted:active:not(:disabled) {
   border-color: #657181;
   background: #303a47;
   color: var(--text);
@@ -815,12 +800,6 @@ progress::-moz-progress-bar {
 .action-button:active:not(:disabled) {
   background: var(--accent);
   color: #171b12;
-}
-
-.action-button-muted:active:not(:disabled) {
-  border-color: #657181;
-  background: #303a47;
-  color: var(--text);
 }
 
 @media (max-width: 620px) {
@@ -944,11 +923,13 @@ progress::-moz-progress-bar {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root.accent-ready {
-    transition: --accent 500ms ease;
+  :root.accent-ready .mode-link[aria-current="page"] {
+    transition: background-color 500ms ease;
   }
 
-  :root.accent-ready .overview-card-timer {
+  :root.accent-ready .overview-card-timer,
+  :root.accent-ready .next-timer,
+  :root.accent-ready .status-message {
     transition: color 500ms ease;
   }
 

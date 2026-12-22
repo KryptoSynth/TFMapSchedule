@@ -24,16 +24,18 @@ try {
 }
 const errors = [];
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/;
+const RESERVED_PANEL_IDS = new Set(["overview", "settings"]);
+const isNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
 
 if (!data || !Array.isArray(data.maps) || !Array.isArray(data.modes)) {
   console.error("Invalid data.json structure.");
   process.exit(1);
 }
 
-if (typeof data.lastUpdated !== "string" || !data.lastUpdated.trim()) {
+if (!isNonEmptyString(data.lastUpdated)) {
   errors.push("Missing or invalid lastUpdated string.");
 }
-if (typeof data.gameVersion !== "string" || !data.gameVersion.trim()) {
+if (!isNonEmptyString(data.gameVersion)) {
   errors.push("Missing or invalid gameVersion string.");
 }
 
@@ -52,8 +54,8 @@ for (const map of data.maps) {
   }
   mapIds.add(map.id);
 
-  if (!map.name) {
-    errors.push(`Map "${map.id}" is missing a name.`);
+  if (!isNonEmptyString(map.name)) {
+    errors.push(`Map "${map.id}" is missing a valid name.`);
   }
   if (!/^#[0-9a-f]{6}$/i.test(map.color || "")) {
     errors.push(`Map "${map.id}" has invalid hex color: ${map.color}`);
@@ -83,29 +85,25 @@ const modeIds = new Set();
 const panelIds = new Set();
 
 for (const mode of data.modes) {
-  if (!mode.id || modeIds.has(mode.id)) {
+  if (!isNonEmptyString(mode.id) || modeIds.has(mode.id)) {
     errors.push(`Invalid or duplicate mode id: ${mode.id}`);
   }
   modeIds.add(mode.id);
 
-  if (!mode.panelId || panelIds.has(mode.panelId)) {
+  if (!isNonEmptyString(mode.panelId) || panelIds.has(mode.panelId)) {
     errors.push(`Invalid or duplicate mode panelId: ${mode.panelId}`);
+  } else if (RESERVED_PANEL_IDS.has(mode.panelId)) {
+    errors.push(`Mode "${mode.id}" uses reserved panelId: ${mode.panelId}`);
   }
   panelIds.add(mode.panelId);
 
-  if (typeof mode.name !== "string" || !mode.name.trim()) {
+  if (!isNonEmptyString(mode.name)) {
     errors.push(`Mode "${mode.id}" is missing a valid name.`);
   }
-  if (
-    mode.navLabel !== undefined &&
-    (typeof mode.navLabel !== "string" || !mode.navLabel.trim())
-  ) {
+  if (mode.navLabel !== undefined && !isNonEmptyString(mode.navLabel)) {
     errors.push(`Mode "${mode.id}" has invalid navLabel: ${mode.navLabel}`);
   }
-  if (
-    mode.group !== undefined &&
-    (typeof mode.group !== "string" || !mode.group.trim())
-  ) {
+  if (mode.group !== undefined && !isNonEmptyString(mode.group)) {
     errors.push(`Mode "${mode.id}" has invalid group: ${mode.group}`);
   }
 
