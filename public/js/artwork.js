@@ -56,13 +56,14 @@ function promoteHeroImage(incomingImage, outgoingImage) {
 
 function replaceArtworkImage(artworkState, targetImage, suffix, map, { promote = false } = {}) {
   const isCurrentSlot = targetImage === artworkState.currentImage;
+  const isHero = targetImage.classList.contains("hero-image");
   const oldPicture = targetImage.parentElement;
   const { picture, image } = createPicture({
-    ariaHidden: oldPicture.getAttribute("aria-hidden") === "true",
+    ariaHidden: isHero,
     className: targetImage.className,
-    fetchPriority: promote ? "high" : (targetImage.getAttribute("fetchpriority") || undefined),
-    loading: promote ? "eager" : (targetImage.getAttribute("loading") || undefined),
-    decoding: promote ? "auto" : (targetImage.getAttribute("decoding") || undefined),
+    fetchPriority: promote ? "high" : (isHero ? "low" : undefined),
+    loading: promote ? "eager" : undefined,
+    decoding: isHero || promote ? "auto" : "async",
     onError: resetImageOnError,
   });
   setHeroImageSource(image, map, suffix);

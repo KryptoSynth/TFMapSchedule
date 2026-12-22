@@ -12,20 +12,3 @@ export const VALID_LEAD_TIMES = [0, 60, 120];
 export const OVERVIEW_PANEL_ID = "overview";
 export const SETTINGS_PANEL_ID = "settings";
 export const DEFAULT_ACCENT_COLOR = "#e9ff68";
-
-export const FALLBACK_TIME_ZONES = [
-  "UTC",
-  "America/New_York",
-  "America/Chicago",
-  "America/Denver",
-  "America/Los_Angeles",
-  "America/Sao_Paulo",
-  "Europe/London",
-  "Europe/Paris",
-  "Europe/Berlin",
-  "Asia/Dubai",
-  "Asia/Kolkata",
-  "Asia/Singapore",
-  "Asia/Tokyo",
-  "Australia/Sydney",
-];

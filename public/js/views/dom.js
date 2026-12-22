@@ -71,25 +71,7 @@ function makeNotificationButton(map) {
   button.dataset.action = "toggle-notification";
   button.dataset.mapId = map.id;
 
-  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  icon.setAttribute("viewBox", "0 0 24 24");
-  icon.setAttribute("width", "19");
-  icon.setAttribute("height", "19");
-  icon.setAttribute("fill", "none");
-  icon.setAttribute("stroke", "currentColor");
-  icon.setAttribute("stroke-width", "2");
-  icon.setAttribute("stroke-linecap", "round");
-  icon.setAttribute("stroke-linejoin", "round");
-  icon.setAttribute("aria-hidden", "true");
-
-  const bell = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  bell.setAttribute("d", "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9");
-
-  const clapper = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  clapper.setAttribute("d", "M10 21h4");
-
-  icon.append(bell, clapper);
-  button.append(icon);
+  button.innerHTML = `<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>`;
 
   syncNotificationButton(button, map, false);
   return button;

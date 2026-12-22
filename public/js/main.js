@@ -180,8 +180,6 @@ function showSelectedMode() {
   });
 }
 
-let lastTickWallMs = Date.now();
-let lastTickPerfMs = performance.now();
 let tickTimeoutId;
 
 function hasAnyEnabledNotifications() {
@@ -241,16 +239,6 @@ function scheduleNextTick(now = clock.getCurrentTime()) {
 }
 
 function runTick() {
-  const wallNow = Date.now();
-  const perfNow = performance.now();
-  const driftMs = Math.abs((wallNow - lastTickWallMs) - (perfNow - lastTickPerfMs));
-  lastTickWallMs = wallNow;
-  lastTickPerfMs = perfNow;
-
-  if (driftMs > 5_000) {
-    void clock.synchronize({ force: true });
-  }
-
   const now = clock.getCurrentTime();
   for (const runtime of runtimesByPanelId.values()) {
     checkRotationNotifications(runtime, now, appSettings);

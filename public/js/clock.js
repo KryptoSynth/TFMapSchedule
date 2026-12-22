@@ -66,47 +66,34 @@ export function formatLocalTime(epochMs) {
 
 async function fetchClockSample(sampleIndex) {
   const requestStarted = performance.now();
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(
-    () => controller.abort(),
-    CLOCK_SYNC_TIMEOUT_MS,
-  );
+  const url = new URL(TIME_API_URL);
+  url.searchParams.set("_", `${Math.floor(requestStarted)}-${sampleIndex}`);
 
-  try {
-    const url = new URL(TIME_API_URL);
-    url.searchParams.set(
-      "_",
-      `${Math.floor(requestStarted)}-${sampleIndex}`,
-    );
+  const response = await fetch(url, {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(CLOCK_SYNC_TIMEOUT_MS),
+  });
 
-    const response = await fetch(url, {
-      cache: "no-store",
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`Time API returned HTTP ${response.status}.`);
-    }
-
-    const data = await response.json();
-    const responseReceived = performance.now();
-    const serverTimeMs = Number(data.unix_ms);
-
-    if (!Number.isFinite(serverTimeMs) || serverTimeMs <= 0) {
-      throw new Error("Time API returned an invalid timestamp.");
-    }
-
-    const roundTripMs = responseReceived - requestStarted;
-
-    return {
-      epochMs: serverTimeMs,
-      performanceMs: requestStarted + roundTripMs / 2,
-      roundTripMs,
-    };
-  } finally {
-    window.clearTimeout(timeoutId);
+  if (!response.ok) {
+    throw new Error(`Time API returned HTTP ${response.status}.`);
   }
+
+  const data = await response.json();
+  const responseReceived = performance.now();
+  const serverTimeMs = Number(data.unix_ms);
+
+  if (!Number.isFinite(serverTimeMs) || serverTimeMs <= 0) {
+    throw new Error("Time API returned an invalid timestamp.");
+  }
+
+  const roundTripMs = responseReceived - requestStarted;
+
+  return {
+    epochMs: serverTimeMs,
+    performanceMs: requestStarted + roundTripMs / 2,
+    roundTripMs,
+  };
 }
 
 export function createClock({ onSync, onStatus } = {}) {

@@ -1,4 +1,4 @@
-import { FALLBACK_TIME_ZONES, VALID_LEAD_TIMES } from "./constants.js";
+import { VALID_LEAD_TIMES } from "./constants.js";
 import {
   playNotificationChime,
   sendTestNotification,
@@ -19,10 +19,7 @@ function populateTimeZoneSelect(timeZoneSelect, currentTimeZone) {
       : "Detected (automatic)";
   }
 
-  const supported = typeof Intl.supportedValuesOf === "function"
-    ? Intl.supportedValuesOf("timeZone")
-    : FALLBACK_TIME_ZONES;
-  const zones = [...new Set(["UTC", ...supported])];
+  const zones = [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])];
   if (currentTimeZone !== "auto" && !zones.includes(currentTimeZone)) {
     zones.push(currentTimeZone);
   }
