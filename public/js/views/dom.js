@@ -64,7 +64,7 @@ export function syncNotificationButton(button, map, enabled) {
     : `Notify when ${map.name} becomes active`;
 }
 
-export function makeNotificationButton(map) {
+function makeNotificationButton(map) {
   const button = document.createElement("button");
   button.className = "notification-button";
   button.type = "button";
@@ -177,8 +177,8 @@ function createModePanelElement(mode) {
   currentName.textContent = "Loading…";
   copy.append(activeEyebrow, currentName);
   rotationArt.append(
-    createHeroPicture("low"),
-    createHeroPicture("low"),
+    createHeroPicture(),
+    createHeroPicture(),
     copy,
   );
 
@@ -234,7 +234,6 @@ function createOverviewPanelElement(modes) {
   const panel = document.createElement("section");
   panel.className = "mode-panel overview-panel";
   panel.id = OVERVIEW_PANEL_ID;
-  panel.dataset.tabPanel = OVERVIEW_PANEL_ID;
   panel.setAttribute("aria-label", "All modes overview");
 
   const grid = document.createElement("div");
@@ -326,7 +325,7 @@ export function buildModeShell({ modeNav, modePanelsContainer, settingsPanel, mo
     ...(settingsPanel ? [settingsPanel] : []),
   ];
 
-  return { overviewPanel, overviewCardsByModeId, modeLinks, modePanels };
+  return { overviewCardsByModeId, modeLinks, modePanels };
 }
 
 function bindMapListEvents(runtime, onToggleNotification) {
@@ -343,11 +342,10 @@ function bindMapListEvents(runtime, onToggleNotification) {
   });
 }
 
-export function createModeRuntime(mode, isInitialActive, now, onToggleNotification) {
+export function createModeRuntime(mode, now, onToggleNotification) {
   const panel = document.getElementById(mode.panelId);
   const heroImages = [...panel.querySelectorAll(".hero-image")];
   const elements = {
-    panel,
     art: panel.querySelector(".rotation-art"),
     currentName: panel.querySelector("[data-current-name]"),
     nextName: panel.querySelector("[data-next-name]"),
@@ -373,7 +371,6 @@ export function createModeRuntime(mode, isInitialActive, now, onToggleNotificati
   runtime.lastNotificationSlot = getRotation(runtime, now).slot;
   runtime.lastLeadNotificationSlot = runtime.lastNotificationSlot;
 
-  if (isInitialActive) ensureMapList(runtime);
   bindMapListEvents(runtime, onToggleNotification);
 
   return runtime;

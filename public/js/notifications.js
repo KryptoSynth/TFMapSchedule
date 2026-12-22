@@ -67,14 +67,14 @@ export function setStatus(runtime, message = "") {
   setStatusMessage(runtime.elements.status, message);
 }
 
-export function getModeMapButtons(runtime, mapId) {
+function getModeMapButtons(runtime, mapId) {
   if (!runtime.mapListBuilt) return [];
   return runtime.mode.maps.flatMap((entryMap, index) =>
     entryMap.id === mapId ? [runtime.mapEntries[index].notificationButton] : [],
   );
 }
 
-export function syncModeNotificationButtons(runtime, map, enabled) {
+function syncModeNotificationButtons(runtime, map, enabled) {
   for (const btn of getModeMapButtons(runtime, map.id)) {
     syncNotificationButton(btn, map, enabled);
   }

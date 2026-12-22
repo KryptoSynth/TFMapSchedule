@@ -1,25 +1,13 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { listFiles, parseAppShellUrls, resolveWithin } from "./sw-utils.mjs";
 
-function listFilesRecursive(dir, baseDir = dir) {
-  const files = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...listFilesRecursive(fullPath, baseDir));
-    } else if (entry.isFile()) {
-      files.push(path.relative(baseDir, fullPath).split(path.sep).join("/"));
-    }
-  }
-  return files;
-}
-
-const rootDir = path.resolve(import.meta.dirname, "..");
+const rootDir = path.resolve(import.meta.dirname, "..", "public");
 let data;
 try {
   data = JSON.parse(readFileSync(path.join(rootDir, "data.json"), "utf8"));
 } catch (error) {
-  console.error(`Failed to parse data.json: ${error.message}`);
+  console.error(`Failed to parse public/data.json: ${error.message}`);
   process.exit(1);
 }
 const errors = [];
@@ -28,7 +16,7 @@ const RESERVED_PANEL_IDS = new Set(["overview", "settings"]);
 const isNonEmptyString = (value) => typeof value === "string" && value.trim().length > 0;
 
 if (!data || !Array.isArray(data.maps) || !Array.isArray(data.modes)) {
-  console.error("Invalid data.json structure.");
+  console.error("Invalid public/data.json structure.");
   process.exit(1);
 }
 
@@ -43,9 +31,16 @@ const mapIds = new Set();
 const expectedAssets = new Set();
 const assetDir = path.join(rootDir, "assets", "maps");
 const expectedSuffixes = [".jxl", ".webp", "-thumb.jxl", "-thumb.webp"];
+const existingAssets = statSync(assetDir, { throwIfNoEntry: false })?.isDirectory()
+  ? new Set(listFiles(assetDir))
+  : null;
+
+if (!existingAssets) {
+  errors.push("Missing directory: public/assets/maps");
+}
 
 for (const map of data.maps) {
-  if (!map.id || typeof map.id !== "string") {
+  if (!isNonEmptyString(map.id)) {
     errors.push(`Map missing valid id: ${JSON.stringify(map)}`);
     continue;
   }
@@ -64,19 +59,16 @@ for (const map of data.maps) {
   for (const suffix of expectedSuffixes) {
     const fileName = `${map.id}${suffix}`;
     expectedAssets.add(fileName);
-    const assetPath = path.join(assetDir, fileName);
-    if (!existsSync(assetPath)) {
-      errors.push(`Missing asset file: assets/maps/${fileName}`);
+    if (existingAssets && !existingAssets.has(fileName)) {
+      errors.push(`Missing asset file: public/assets/maps/${fileName}`);
     }
   }
 }
 
-if (!existsSync(assetDir)) {
-  errors.push("Missing directory: assets/maps");
-} else {
-  for (const entry of readdirSync(assetDir, { withFileTypes: true })) {
-    if (entry.isFile() && !expectedAssets.has(entry.name)) {
-      errors.push(`Orphan asset file: assets/maps/${entry.name}`);
+if (existingAssets) {
+  for (const fileName of existingAssets) {
+    if (!expectedAssets.has(fileName)) {
+      errors.push(`Orphan asset file: public/assets/maps/${fileName}`);
     }
   }
 }
@@ -114,16 +106,8 @@ for (const mode of data.modes) {
     typeof mode.defaultAnchor === "string" &&
     ISO_UTC_RE.test(mode.defaultAnchor) &&
     Number.isFinite(Date.parse(mode.defaultAnchor));
-  const hasNumericAnchor =
-    typeof mode.defaultAnchorMs === "number" && Number.isFinite(mode.defaultAnchorMs);
-  if (!hasIsoAnchor && !hasNumericAnchor) {
-    errors.push(`Mode "${mode.id}" must have a valid ISO-8601 UTC defaultAnchor (or numeric defaultAnchorMs).`);
-  }
-  if (
-    mode.defaultMapIndex !== undefined &&
-    (!Number.isInteger(mode.defaultMapIndex) || mode.defaultMapIndex < 0)
-  ) {
-    errors.push(`Mode "${mode.id}" has invalid defaultMapIndex: ${mode.defaultMapIndex}`);
+  if (!hasIsoAnchor) {
+    errors.push(`Mode "${mode.id}" must have a valid ISO-8601 UTC defaultAnchor.`);
   }
   if (!Array.isArray(mode.mapIds) || mode.mapIds.length === 0) {
     errors.push(`Mode "${mode.id}" has no mapIds.`);
@@ -142,36 +126,33 @@ let shellUrls = [];
 const shellPaths = new Set();
 const seenShellUrls = new Set();
 
-if (!existsSync(swPath)) {
-  errors.push("Missing file: service-worker.js");
+if (!statSync(swPath, { throwIfNoEntry: false })?.isFile()) {
+  errors.push("Missing file: public/service-worker.js");
 } else {
   const swSource = readFileSync(swPath, "utf8");
-  const shellMatch = swSource.match(/const\s+APP_SHELL_URLS\s*=\s*\[([\s\S]*?)\]/);
-  if (!shellMatch) {
-    errors.push("Could not find APP_SHELL_URLS array in service-worker.js.");
+  const parsedShellUrls = parseAppShellUrls(swSource);
+  if (!parsedShellUrls) {
+    errors.push("Could not find APP_SHELL_URLS array in public/service-worker.js.");
   } else {
-    const cleaned = shellMatch[1].replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
-    shellUrls = [...cleaned.matchAll(/"([^"]+)"|'([^']+)'/g)].map(
-      (match) => match[1] ?? match[2],
-    );
+    shellUrls = parsedShellUrls;
 
     for (const entry of shellUrls) {
       if (seenShellUrls.has(entry)) {
-        errors.push(`Duplicate APP_SHELL_URLS entry in service-worker.js: ${entry}`);
+        errors.push(`Duplicate APP_SHELL_URLS entry in public/service-worker.js: ${entry}`);
         continue;
       }
       seenShellUrls.add(entry);
 
-      const resolved = path.resolve(rootDir, entry);
-      if (resolved !== rootDir && !resolved.startsWith(`${rootDir}${path.sep}`)) {
-        errors.push(`APP_SHELL_URLS entry escapes repository root: ${entry}`);
+      const resolved = resolveWithin(rootDir, entry);
+      if (!resolved) {
+        errors.push(`APP_SHELL_URLS entry escapes public directory: ${entry}`);
         continue;
       }
-      if (!existsSync(resolved)) {
-        errors.push(`Missing file referenced in service-worker.js APP_SHELL_URLS: ${entry}`);
+      if (!statSync(resolved, { throwIfNoEntry: false })) {
+        errors.push(`Missing file referenced in public/service-worker.js APP_SHELL_URLS: ${entry}`);
       }
       if (resolved !== rootDir) {
-        shellPaths.add(path.relative(rootDir, resolved).split(path.sep).join("/"));
+        shellPaths.add(path.relative(rootDir, resolved).replaceAll(path.sep, "/"));
       }
     }
   }
@@ -179,11 +160,11 @@ if (!existsSync(swPath)) {
 
 function readDirectoryFiles(relDir) {
   const fullDir = path.resolve(rootDir, relDir);
-  if (!existsSync(fullDir)) {
-    errors.push(`Missing directory: ${relDir}`);
+  if (!statSync(fullDir, { throwIfNoEntry: false })?.isDirectory()) {
+    errors.push(`Missing directory: public/${relDir}`);
     return null;
   }
-  return listFilesRecursive(fullDir);
+  return listFiles(fullDir);
 }
 
 const jsFiles = readDirectoryFiles("js") ?? [];
@@ -192,21 +173,21 @@ const fontFiles = fontDirFiles?.filter((file) => file.endsWith(".woff2")) ?? [];
 
 if (fontDirFiles) {
   if (fontFiles.length === 0) {
-    errors.push("No .woff2 font files found in assets/fonts/.");
+    errors.push("No .woff2 font files found in public/assets/fonts/.");
   }
   if (!fontDirFiles.includes("OFL.txt")) {
-    errors.push("Missing font license file: assets/fonts/OFL.txt");
+    errors.push("Missing font license file: public/assets/fonts/OFL.txt");
   }
 }
 
 for (const [relDir, files, label] of [
-  ["js", jsFiles, "File in js/"],
+  ["js", jsFiles, "File in public/js/"],
   ["assets/fonts", fontFiles, "Font file"],
 ]) {
   for (const relFile of files) {
     const relPath = `${relDir}/${relFile}`;
     if (!shellPaths.has(relPath)) {
-      errors.push(`${label} missing from service-worker.js APP_SHELL_URLS: ./${relPath}`);
+      errors.push(`${label} missing from public/service-worker.js APP_SHELL_URLS: ./${relPath}`);
     }
   }
 }

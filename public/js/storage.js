@@ -1,6 +1,6 @@
 import { STORAGE_KEY, VALID_LEAD_TIMES } from "./constants.js";
 
-export function readStorage(key) {
+function readStorage(key) {
   try {
     return JSON.parse(localStorage.getItem(key));
   } catch {
@@ -8,7 +8,7 @@ export function readStorage(key) {
   }
 }
 
-export function writeStorage(key, value) {
+function writeStorage(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     return true;

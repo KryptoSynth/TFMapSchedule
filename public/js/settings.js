@@ -132,8 +132,7 @@ export function bindSettings({
         clearedCount += runtime.notificationMapIds.size;
         runtime.notificationMapIds.clear();
         runtime.mapEntries.forEach((refs, index) => {
-          const map = runtime.mode.maps[index];
-          if (map) syncNotificationButton(refs.notificationButton, map, false);
+          syncNotificationButton(refs.notificationButton, runtime.mode.maps[index], false);
         });
         saveModeNotifications(runtime);
         setStatus(runtime, "");

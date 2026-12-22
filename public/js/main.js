@@ -74,7 +74,7 @@ let settings = null;
 const appSettings = readAppSettings();
 updateTimeZoneFormatters(appSettings.timeZone);
 
-const { overviewPanel, overviewCardsByModeId, modeLinks, modePanels } = buildModeShell({
+const { overviewCardsByModeId, modeLinks, modePanels } = buildModeShell({
   modeNav,
   modePanelsContainer,
   settingsPanel,
@@ -87,7 +87,7 @@ function getSelectedPanelId() {
   if (runtimesByPanelId.has(hashId)) return hashId;
   const aliasedPanelId = panelAliases.get(hashId);
   if (aliasedPanelId && runtimesByPanelId.has(aliasedPanelId)) return aliasedPanelId;
-  return overviewPanel ? OVERVIEW_PANEL_ID : modes[0]?.panelId;
+  return OVERVIEW_PANEL_ID;
 }
 
 function isOverviewActive() {
@@ -281,7 +281,7 @@ const onToggleNotification = (runtime, map) => {
   void toggleMapNotification(runtime, map);
 };
 for (const mode of modes) {
-  const runtime = createModeRuntime(mode, false, initialNow, onToggleNotification);
+  const runtime = createModeRuntime(mode, initialNow, onToggleNotification);
   runtimesByPanelId.set(mode.panelId, runtime);
 }
 

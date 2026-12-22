@@ -81,14 +81,14 @@ export function createArtworkState(currentImage, nextImage) {
   };
 }
 
-export function setHeroImageSource(image, map, suffix = "") {
+function setHeroImageSource(image, map, suffix = "") {
   const basePath = `./assets/maps/${map.id}${suffix}`;
   image.previousElementSibling.srcset = `${basePath}.jxl`;
   image.dataset.source = map.id;
   image.src = `${basePath}.webp`;
 }
 
-export function loadAndDecodeHeroImage(image, map, suffix = "") {
+function loadAndDecodeHeroImage(image, map, suffix = "") {
   if (image.dataset.source === map.id && image._loadPromise) {
     return image._loadPromise;
   }
@@ -114,7 +114,7 @@ export function loadAndDecodeHeroImage(image, map, suffix = "") {
   return promise;
 }
 
-export function updateArtwork(
+function updateArtwork(
   artworkState,
   map,
   { suffix = "", instant = false, initialFetchPriority = null, isInitial = false, isCurrent },
@@ -126,7 +126,6 @@ export function updateArtwork(
       currentImage.fetchPriority = initialFetchPriority;
       if (initialFetchPriority === "high") {
         currentImage.loading = "eager";
-        currentImage.decoding = "auto";
       }
     }
     setHeroImageSource(currentImage, map, suffix);
@@ -259,11 +258,11 @@ export function createPicture({
   return { picture, image };
 }
 
-export function createHeroPicture(fetchPriority) {
+export function createHeroPicture() {
   return createPicture({
     ariaHidden: true,
     className: "hero-image",
-    fetchPriority,
+    fetchPriority: "low",
     decoding: "auto",
     onError: resetImageOnError,
   }).picture;

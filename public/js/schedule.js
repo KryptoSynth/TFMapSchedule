@@ -13,12 +13,8 @@ export async function fetchScheduleData({ bypassCache = false } = {}) {
   return response.json();
 }
 
-export function parseAnchorMs(spec) {
-  if (typeof spec.defaultAnchor === "string") {
-    const parsed = Date.parse(spec.defaultAnchor);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return Number.isFinite(spec.defaultAnchorMs) ? spec.defaultAnchorMs : NaN;
+function parseAnchorMs(spec) {
+  return typeof spec.defaultAnchor === "string" ? Date.parse(spec.defaultAnchor) : NaN;
 }
 
 export function positiveModulo(value, length) {
@@ -27,10 +23,7 @@ export function positiveModulo(value, length) {
 
 function getModeScheduleSignature(mode) {
   const cycleMs = mode.defaultDurationMs * mode.maps.length;
-  const phaseMs = positiveModulo(
-    mode.defaultAnchorMs - mode.defaultMapIndex * mode.defaultDurationMs,
-    cycleMs,
-  );
+  const phaseMs = positiveModulo(mode.defaultAnchorMs, cycleMs);
   return JSON.stringify([
     mode.defaultDurationMs,
     phaseMs,
@@ -84,7 +77,6 @@ export function buildModes(scheduleData) {
       group: typeof spec.group === "string" && spec.group.trim() ? spec.group.trim() : null,
       defaultDurationMs: spec.defaultDurationMin * 60_000,
       defaultAnchorMs: parseAnchorMs(spec),
-      defaultMapIndex: spec.defaultMapIndex ?? 0,
       maps: spec.mapIds.map((id) => mapsById.get(id)).filter(Boolean),
     }))
     .filter(
@@ -100,18 +92,20 @@ export function buildModes(scheduleData) {
     for (const alias of mode.aliasPanelIds) {
       panelAliases.set(alias, mode.panelId);
     }
+    delete mode.group;
+    delete mode.aliasPanelIds;
   }
 
   return { modes, panelAliases };
 }
 
 export function getRotation(runtime, now) {
-  const { defaultAnchorMs, defaultMapIndex, defaultDurationMs, maps } = runtime.mode;
+  const { defaultAnchorMs, defaultDurationMs, maps } = runtime.mode;
   const elapsedMs = now - defaultAnchorMs;
   const slot = Math.floor(elapsedMs / defaultDurationMs);
   const elapsedInSlotMs = positiveModulo(elapsedMs, defaultDurationMs);
   const remainingMs = defaultDurationMs - elapsedInSlotMs;
-  const currentIndex = positiveModulo(defaultMapIndex + slot, maps.length);
+  const currentIndex = positiveModulo(slot, maps.length);
 
   return {
     currentIndex,
